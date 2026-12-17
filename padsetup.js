@@ -40,7 +40,8 @@ window.Game.PadSetup = (function () {
     const buttons = [];
     for (let i = 0; i < 17; i++) buttons.push(B(srcOn(gp, prof.map[i])));
     // sticks: keep axes 0-3 (left/right sticks) as they are
-    return { id: gp.id, index: gp.index, connected: gp.connected, mapping: 'standard', axes: Array.from(gp.axes).slice(0, 4), buttons, timestamp: gp.timestamp, setup: true };
+    const noDpad = ![12, 13, 14, 15].some(i => prof.map[i]);
+    return { id: gp.id, index: gp.index, connected: gp.connected, mapping: 'standard', axes: Array.from(gp.axes).slice(0, 4), buttons, timestamp: gp.timestamp, setup: true, noDpad };
   }
   const has = id => !!profiles[id];
   function clear(id) { delete profiles[id]; save(); }
@@ -93,6 +94,7 @@ window.Game.PadSetup = (function () {
       <div class="sub">PRESS AND RELEASE</div>
       <div class="ask">${st[1]}</div>
       <div class="bar"><i style="width:${Math.round(run.step / STEPS.length * 100)}%"></i></div>
+      <div class="sub warn" style="color:#ff9100; min-height:14px;"></div>
       <div class="sub">${run.step + 1} / ${STEPS.length} &nbsp;·&nbsp; DOESN'T WORK OR NOT ON YOUR PAD? TAP SKIP</div>
       <div class="row"><button class="cyberBtn" data-skip="1">SKIP</button><button class="cyberBtn" data-cancel="1" style="border-color:#ff4081; color:#ff4081;">CANCEL</button></div>`;
   }
@@ -130,7 +132,20 @@ window.Game.PadSetup = (function () {
         const d = Math.abs(v - base.a[k]);
         if (d > 0.6 && d > bd) { bd = d; best = { a: k, rest: base.a[k], v }; }
       });
-      if (best) { run.best = best; run.phase = 'release'; }
+      if (best) {
+        const usedBy = Object.keys(run.map).find(k => { const o = run.map[k]; return (best.b !== undefined && o.b === best.b) || (best.a !== undefined && o.a === best.a && Math.sign((o.v || 0) - (o.rest || 0)) === Math.sign(best.v - best.rest)); });
+        if (usedBy !== undefined) {
+          const name = (STEPS.find(st => String(st[0]) === String(usedBy)) || [0, '?'])[1];
+          run.best = null; run.phase = 'taken';
+          const w = ui && ui.querySelector('.warn');
+          if (w) w.textContent = `THAT BUTTON IS ALREADY ${name.split(' (')[0]} — LET GO, THEN PRESS ${STEPS[run.step][1].split(' (')[0]} OR TAP SKIP`;
+          return;
+        }
+        run.best = best; run.phase = 'release';
+      }
+    } else if (run.phase === 'taken') {
+      const settled = gp.buttons.every((b, i) => Math.abs(bval(b) - base.b[i]) < 0.3) && gp.axes.every((v, k) => k < 4 || Math.abs(v - base.a[k]) < 0.3);
+      if (settled) run.phase = 'wait';
     } else if (run.phase === 'release') {
       const s = run.best;
       if (s.a !== undefined) {                               // remember the furthest point the axis reached
@@ -139,8 +154,6 @@ window.Game.PadSetup = (function () {
       }
       const settled = gp.buttons.every((b, i) => Math.abs(bval(b) - base.b[i]) < 0.3) && gp.axes.every((v, k) => k < 4 || Math.abs(v - base.a[k]) < 0.3);
       if (settled) {
-        // the same raw button can't be two things - drop any earlier step that used it
-        Object.keys(run.map).forEach(k => { const o = run.map[k]; if ((s.b !== undefined && o.b === s.b) || (s.a !== undefined && o.a === s.a && Math.abs((o.v || 0) - (s.v || 0)) < 0.2)) delete run.map[k]; });
         run.map[STEPS[run.step][0]] = s;
         if (window.Game.Sound && window.Game.Sound.melee) try { window.Game.Sound.melee(); } catch (e) {}
         run.t0 = performance.now() - 250;

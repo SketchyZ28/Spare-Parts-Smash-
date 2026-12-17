@@ -147,6 +147,10 @@
       st.smx = st.mx; st.smy = st.my;           // keys + stick only (no D-pad) - the parts menu uses the D-pad on its own
       st.dx = (btnDown(pad, 15) ? 1 : 0) - (btnDown(pad, 14) ? 1 : 0);
       st.dy = (btnDown(pad, 13) ? 1 : 0) - (btnDown(pad, 12) ? 1 : 0);
+      // the right stick works as a second D-pad (for the parts menu) - handy on pads whose D-pad the browser can't see
+      const rx = axis(pad, 2), ry = axis(pad, 3);
+      if (!st.dx && Math.abs(rx) > 0.6 && Math.abs(rx) >= Math.abs(ry)) st.dx = rx > 0 ? 1 : -1;
+      if (!st.dy && Math.abs(ry) > 0.6 && Math.abs(ry) > Math.abs(rx)) st.dy = ry > 0 ? 1 : -1;
       if (btnDown(pad, 14)) st.mx = -1;
       if (btnDown(pad, 15)) st.mx = 1;
       if (btnDown(pad, 12)) st.my = -1;
