@@ -97,7 +97,9 @@ window.Game.Music = (function () {
     if (ctx) return true;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
-    ctx = new AC();
+    // 'playback' = a roomy audio buffer: music doesn't need split-second timing, and on phones the default tiny
+    // buffer makes the synth break up whenever the audio engine falls a little behind
+    try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { ctx = new AC(); }
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.ratio.value = 4;
     master = ctx.createGain(); master.gain.value = 0.32;
@@ -117,10 +119,20 @@ window.Game.Music = (function () {
     return true;
   }
 
+  // Phones/tablets: keep the synth lighter - at most 12 notes ringing at once (drums and bass always play,
+  // extra layers drop out when it's crowded) and no vibrato (each one is an extra oscillator)
+  const LITE = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+  const LITE_CAP = 12;
+  const ends = [];
+  function ringingAt(t) { for (let i = ends.length - 1; i >= 0; i--) if (ends[i] <= t) ends.splice(i, 1); return ends.length; }
+  function ring(end) { if (LITE) ends.push(end); }
+
   function voice(type, freq, t, dur, vol, cutoff, opts = {}) {
+    const end = t + dur + (opts.release || 0.05);
+    if (LITE) { if (freq > 200 && ringingAt(t) >= LITE_CAP) return; ends.push(end); }
     const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
     if (opts.detune) o.detune.value = opts.detune;
-    if (opts.vibrato) {
+    if (opts.vibrato && !LITE) {
       const lfo = ctx.createOscillator(); const lg = ctx.createGain();
       lfo.frequency.value = 5.5; lg.gain.value = freq * 0.012;
       lfo.connect(lg); lg.connect(o.frequency); lfo.start(t + 0.12); lfo.stop(t + dur + 0.1);
@@ -140,6 +152,7 @@ window.Game.Music = (function () {
   }
 
   function noise(t, dur, vol, type, freq) {
+    ring(t + dur);
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
     const g = ctx.createGain();
@@ -149,6 +162,7 @@ window.Game.Music = (function () {
   }
 
   function kick(t, hard) {
+    ring(t + 0.4);
     const o = ctx.createOscillator(); const g = ctx.createGain();
     o.frequency.setValueAtTime(hard ? 170 : 140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.22);
     g.gain.setValueAtTime(hard ? 0.95 : 0.8, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
@@ -253,7 +267,7 @@ window.Game.Music = (function () {
 
   function scheduler() {
     if (!playing) return;
-    while (nextTime < ctx.currentTime + 0.15) {
+    while (nextTime < ctx.currentTime + 0.35) {   // queue a bit further ahead so short hiccups don't leave gaps
       if (gongSteps > 0) {
         playGongStep(gongIdx % 16, nextTime);
         gongIdx++; gongSteps--;

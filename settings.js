@@ -38,7 +38,13 @@ window.Game.Settings = (function () {
   let acc = 0;
   const baseLoop = gameLoop;
   // eslint-disable-next-line no-func-assign
+  // 90/120 Hz screens call this up to twice as often: keep the game to a steady 60 steps a second on any screen
+  let budget = 1, lastT = 0;
   gameLoop = function (time) {
+    const dt = lastT ? Math.min(100, time - lastT) : 16.7; lastT = time;
+    budget = Math.min(2, budget + dt * 0.06);
+    if (budget < 0.92) { requestAnimationFrame(gameLoop); return; }
+    budget = Math.max(0, budget - 1);
     const p = (window.Game.mode === 'arena' || window.Game.mode === 'battle') && !isPaused ? s.pace : 1;
     acc += p;
     if (acc < 1) { requestAnimationFrame(gameLoop); return; }

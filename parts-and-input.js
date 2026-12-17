@@ -222,7 +222,7 @@ window.Game.drawHangarPreviews = function (time) {
     const idx = +cv.dataset.slot;
     const s = window.Game.SquadSlots[idx];
     if (!s) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);   // 3x phone screens: 2x looks the same and draws half the pixels
     const w = Math.max(10, Math.round(cv.clientWidth * dpr)), h = Math.max(10, Math.round(cv.clientHeight * dpr));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const pc = cv.getContext('2d');

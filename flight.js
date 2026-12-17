@@ -115,9 +115,31 @@ window.Game.Flight = (function () {
     const n = Math.max(1, who.length);
     // a diagonal line across the lanes, ahead of where the squad is standing
     const startX = Math.min(cameraX + canvas.width - 140 - (n - 1) * 95, Math.max(cameraX + 360, who.reduce((a, p) => Math.max(a, p.x), 0) + 160));
-    const racks = who.map((p, i) => ({ x: startX + i * 95, y: n === 1 ? 375 : 285 + i * (190 / (n - 1)), taken: null, pop: 0 }));
+    const racks = [];
+    who.forEach((p, i) => {
+      const want = { x: startX + i * 95, y: n === 1 ? 375 : 285 + i * (190 / (n - 1)) };
+      racks.push(Object.assign(safeSpot(want.x, want.y, racks), { taken: null, pop: 0 }));
+    });
     fl.prep = { nextWave, t: 0, racks, launch: 0 };
     window.Game.Sound.powerup();
+  }
+  // nearest spot to (x, y) that isn't on a trap, a pit, a stage machine or another jetpack stand
+  function unsafe(x, y, placed) {
+    if (floorTraps.some(tr => Math.hypot(tr.x - x, (tr.y - y) * 1.2) < 75)) return true;
+    if (pitGaps.some(g => x > g.x - 50 && x < g.x + g.w + 50)) return true;
+    const L = window.Game.Levels; if (L && L.dangerAt && L.dangerAt(x, y)) return true;
+    if (placed.some(r => Math.hypot(r.x - x, r.y - y) < 70)) return true;
+    return x < cameraX + 60 || x > cameraX + canvas.width - 60;
+  }
+  function safeSpot(x, y, placed) {
+    if (!unsafe(x, y, placed)) return { x, y };
+    let best = null, bd = Infinity;
+    for (let yy = 285; yy <= 475; yy += 19) for (let dx = -360; dx <= 360; dx += 20) {
+      const xx = x + dx; if (unsafe(xx, yy, placed)) continue;
+      const d = Math.abs(dx) + Math.abs(yy - y) * 1.5;
+      if (d < bd) { bd = d; best = { x: xx, y: yy }; }
+    }
+    return best || { x, y };
   }
   function rackFor(p) {
     if (!fl.prep || p.jetpack || fl.prep.launch) return null;

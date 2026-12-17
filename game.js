@@ -244,6 +244,7 @@ function applyFloorHazards(f) {
 
   if (f.legId === 'heavyTreads') return;
 
+  if (window.Game.Flight && window.Game.Flight.preparing) return;   // traps power down while the squad grabs jetpacks
   for (const tr of floorTraps) {
     const dist = Math.hypot(f.x - tr.x, f.y - tr.y);
     if (tr.kind === 'magnet' && dist < 56) {

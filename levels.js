@@ -50,6 +50,13 @@ window.Game.Levels = (function () {
 
   function update(time) {
     if (window.Game.mode === 'hangar' || !active) return;
+    // stage cleared, squad is grabbing jetpacks: the machinery goes quiet so nobody gets hurt
+    if (window.Game.Flight && window.Game.Flight.preparing) {
+      cars.length = 0;
+      crushers.forEach(c => { c.phase = 'up'; c.h = 0; c.t = 0; });
+      zaps.forEach(z => { z.phase = 'idle'; z.t = 0; });
+      return;
+    }
     const all = fighters();
 
     // ---------- NEON HIGHWAY: traffic ----------
@@ -572,5 +579,9 @@ window.Game.Levels = (function () {
   S.register(5, iceBg, iceFg);
   S.register(6, factoryBg, factoryFg);
 
-  return { setup, beforeUpdate, update, drawUnder, get stage() { return stage; } };
+  // is this floor spot under a stage machine? (used to keep jetpack stands clear)
+  function dangerAt(x, y) {
+    return crushers.some(c => Math.abs(c.x - x) < 80 && Math.abs(c.y - y) < 75) || zaps.some(z => Math.hypot(z.x - x, (z.y - y) * 1.3) < 65);
+  }
+  return { setup, beforeUpdate, update, drawUnder, dangerAt, get stage() { return stage; } };
 })();

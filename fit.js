@@ -14,6 +14,7 @@ window.Game.Fit = (function () {
     const wrap = document.getElementById('gameWrap');
     const ov = document.getElementById('hangarOverlay');
     if (!wrap || !ov) return;
+    if (ov.style.display === 'none' || getComputedStyle(ov).display === 'none') return;   // menu hidden (in a match): nothing to fit
     const W = wrap.clientWidth, H = wrap.clientHeight;
     if (W < 50 || H < 50) return;
     ov.style.inset = 'auto';
@@ -54,7 +55,9 @@ window.Game.Fit = (function () {
   if (window.ResizeObserver) { const w = document.getElementById('gameWrap'); if (w) new ResizeObserver(queueFit).observe(w); }
   // the menu reappears after a match: fit it again
   const ov = document.getElementById('hangarOverlay');
-  if (ov) new MutationObserver(queueFit).observe(ov, { attributes: true, attributeFilter: ['style'] });
+  // (only when it is shown or hidden - the fit itself also writes to style, and reacting to that re-fitted every frame)
+  let lastShown = null;
+  if (ov) new MutationObserver(() => { const shown = ov.style.display !== 'none'; if (shown !== lastShown) { lastShown = shown; queueFit(); } }).observe(ov, { attributes: true, attributeFilter: ['style'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFit);
   queueFit();
   setTimeout(fitHangar, 500);
