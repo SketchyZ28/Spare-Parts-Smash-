@@ -253,6 +253,7 @@
           <button class="cyberBtn" data-src="1" style="padding:5px 8px; font-size:11px;">${srcLabel} ▸</button>
           <div style="font-size:10px; color:${pad ? '#00e676' : '#ff4081'}; text-align:center;">${pad ? 'CONNECTED: ' + pad.id.slice(0, 48) : (pads.length ? 'NOT FOUND - TRY ANOTHER SLOT' : 'NO CONTROLLERS DETECTED<br>PRESS A BUTTON ON YOUR PAD')}</div>
           ${window.Game.PadFix ? `<button class="cyberBtn" data-padfix="1" style="padding:4px 6px; font-size:10px; border-color:#ffd740; color:#ffd740;">${window.Game.PadFix.label(pad)}</button>` : ''}
+          ${window.Game.LetterSwap ? `<button class="cyberBtn" data-swap="1" style="padding:4px 6px; font-size:10px; border-color:#00e676; color:#00e676;">${window.Game.LetterSwap.label(tab, pad)}</button>` : ''}
           <div class="stick"><i id="ctlStickDot"></i></div>
           <div style="color:#b39ddb; font-size:10px;">LIVE BUTTONS</div>
           <div class="rawBtns" id="ctlRaw"></div>
@@ -271,6 +272,7 @@
     if (b.dataset.tab) { tab = +b.dataset.tab; listening = null; captureKey = null; render(); }
     else if (b.dataset.close) close();
     else if (b.dataset.reset) { cfg[tab] = defaults()[tab]; if (tab === 0) window.Game.PadMap = cfg[0].pad; save(); listening = null; render(); }
+    else if (b.dataset.swap) { if (window.Game.LetterSwap) window.Game.LetterSwap.cycle(tab); render(); }
     else if (b.dataset.padfix) { if (window.Game.PadFix) window.Game.PadFix.cycle(); render(); }
     else if (b.dataset.src) {
       const pads = getValidGamepads();

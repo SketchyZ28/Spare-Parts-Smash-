@@ -119,6 +119,27 @@ window.Game.PadFix = (function () {
   return { wrap, cycle, label, get mode() { return mode; } };
 })();
 
+// ---------- NINTENDO LETTER SWAP ----------
+// In "Pro Controller" (Switch) mode, A/B and X/Y arrive swapped compared to the letters printed on
+// Xbox-labelled pads like the AceGamer Aurora II. Per player: AUTO (swap Pro Controllers) / ON / OFF.
+window.Game.LetterSwap = (function () {
+  const KEY = 'sparePartsSmash_letterSwap_v1';
+  let modes = ['auto', 'auto', 'auto', 'auto'];
+  try { const m = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(m) && m.length === 4) modes = m; } catch (e) {}
+  const isNintendo = gp => /pro controller|nintendo|joy-?con|057e/i.test(gp.id || '');
+  function active(slot, gp) { const m = modes[slot] || 'auto'; return m === 'on' || (m === 'auto' && isNintendo(gp)); }
+  function apply(slot, gp) {
+    if (!active(slot, gp) || gp.buttons.length < 4) return gp;
+    const buttons = Array.from(gp.buttons);
+    [buttons[0], buttons[1]] = [gp.buttons[1], gp.buttons[0]];
+    [buttons[2], buttons[3]] = [gp.buttons[3], gp.buttons[2]];
+    return { id: gp.id, index: gp.index, connected: gp.connected, mapping: gp.mapping, axes: gp.axes, buttons, timestamp: gp.timestamp, fixed: gp.fixed, swapped: true };
+  }
+  function cycle(slot) { const m = modes[slot] || 'auto'; modes[slot] = m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'; try { localStorage.setItem(KEY, JSON.stringify(modes)); } catch (e) {} }
+  function label(slot, pad) { const m = modes[slot] || 'auto'; return `A/B X/Y SWAP: ${m.toUpperCase()} (${pad && pad.swapped ? 'SWAPPED' : 'AS-IS'}) ▸`; }
+  return { apply, cycle, label };
+})();
+
 function getValidGamepads() {
   if (!navigator.getGamepads) return new Array();
   const raw = navigator.getGamepads();
@@ -128,7 +149,9 @@ function getValidGamepads() {
     if (!gp || !gp.connected) continue;
     const id = (gp.id || '').toLowerCase();
     if (id.includes('g25') || id.includes('wheel') || id.includes('pedal') || id.includes('handbrake') || id.includes('flight')) continue;
-    valid.push(window.Game.PadFix ? window.Game.PadFix.wrap(gp) : gp);
+    let pad = window.Game.PadFix ? window.Game.PadFix.wrap(gp) : gp;
+    if (window.Game.LetterSwap) pad = window.Game.LetterSwap.apply(valid.length, pad);
+    valid.push(pad);
   }
   return valid;
 }
