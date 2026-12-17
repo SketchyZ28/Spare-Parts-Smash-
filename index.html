@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SPARE PARTS SMASH</title>
+  <!-- install as an app ("Add to Home Screen") -> opens full screen, landscape, no browser bars -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#05030d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Parts Smash" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body {
@@ -142,7 +151,7 @@
       <div style="text-align:center;">
         <div class="title80s">SPARE PARTS SMASH</div>
         <div class="subtitle">4-PLAYER ARCADE MECH BRAWLER</div>
-        <div id="buildTag" style="font-size:10px; letter-spacing:2px; color:#6f7a8a; margin-top:2px;">BUILD 2026-12-17e</div>
+        <div id="buildTag" style="font-size:10px; letter-spacing:2px; color:#6f7a8a; margin-top:2px;">BUILD 2026-12-17f</div>
       </div>
 
       <div class="squadGrid" id="squadGrid"></div>
@@ -171,46 +180,64 @@
       const req = el.requestFullscreen || el.webkitRequestFullscreen;
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
       if (!isFull) {
-        if (req) { try { const r = req.call(el); if (r && r.catch) r.catch(fullTip); } catch (e) { fullTip(); } }
-        else fullTip();
+        if (!req) return fullTip();                       // iPhone: web pages can't go full screen - install it instead
+        // Browsers only allow full screen right after a key press, click or tap - controller buttons don't count.
+        // So when a controller asks, wait for the next touch / click / key and go full screen then.
+        const active = !navigator.userActivation || navigator.userActivation.isActive;
+        if (!active) return armFull();
+        try { const r = req.call(el); if (r && r.catch) r.catch(armFull); } catch (e) { armFull(); }
       } else if (exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
     }
+    let fullArmed = false;
+    function armFull() {
+      if (fullArmed) return;
+      fullArmed = true;
+      if (window.Game && window.Game.Fit) window.Game.Fit.toast('TAP THE SCREEN, CLICK OR PRESS ANY KEY TO GO FULL SCREEN', false, 6000);
+      const go = () => {
+        window.removeEventListener('pointerdown', go, true); window.removeEventListener('keydown', go, true);
+        fullArmed = false;
+        const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (req && !(document.fullscreenElement || document.webkitFullscreenElement)) { try { const r = req.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+      };
+      window.addEventListener('pointerdown', go, true); window.addEventListener('keydown', go, true);
+    }
     function fullTip() {
-      if (window.Game && window.Game.Fit) window.Game.Fit.toast('TIP: SHARE ▸ ADD TO HOME SCREEN FOR FULL SCREEN', false, 4500);
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      if (window.Game && window.Game.Fit) window.Game.Fit.toast(ios ? 'IPHONE: SHARE ▸ ADD TO HOME SCREEN, THEN OPEN IT FROM THERE FOR FULL SCREEN' : 'TIP: BROWSER MENU ▸ ADD TO HOME SCREEN / INSTALL FOR FULL SCREEN', false, 6000);
     }
     document.getElementById('fullscreenBtn').addEventListener('click', toggleFull);
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-      if (e.key.toLowerCase() === 'f') toggleFull();
+      if (e.key.toLowerCase() === 'f' && window.Game && window.Game.mode === 'hangar') toggleFull();   // F is P1's PARTS key in a fight
     });
   </script>
   <script>window.Game = {};</script>
-  <script src="music.js?v=2026-12-17e"></script>
-  <script src="sound.js?v=2026-12-17e"></script>
-  <script src="parts-and-input.js?v=2026-12-17e"></script>
-  <script src="input.js?v=2026-12-17e"></script>
-  <script src="world-and-art.js?v=2026-12-17e"></script>
-  <script src="combat.js?v=2026-12-17e"></script>
-  <script src="game.js?v=2026-12-17e"></script>
-  <script src="scenery.js?v=2026-12-17e"></script>
-  <script src="props.js?v=2026-12-17e"></script>
-  <script src="items.js?v=2026-12-17e"></script>
-  <script src="levels.js?v=2026-12-17e"></script>
-  <script src="battle.js?v=2026-12-17e"></script>
-  <script src="battle-events.js?v=2026-12-17e"></script>
-  <script src="flight.js?v=2026-12-17e"></script>
-  <script src="pits.js?v=2026-12-17e"></script>
-  <script src="skates.js?v=2026-12-17e"></script>
-  <script src="saw.js?v=2026-12-17e"></script>
-  <script src="records.js?v=2026-12-17e"></script>
-  <script src="movelist.js?v=2026-12-17e"></script>
-  <script src="specials.js?v=2026-12-17e"></script>
-  <script src="settings.js?v=2026-12-17e"></script>
-  <script src="cortex.js?v=2026-12-17e"></script>
-  <script src="ultimate.js?v=2026-12-17e"></script>
-  <script src="parts.js?v=2026-12-17e"></script>
-  <script src="padsetup.js?v=2026-12-17e"></script>
-  <script src="padnav.js?v=2026-12-17e"></script>
-  <script src="fit.js?v=2026-12-17e"></script>
+  <script src="music.js?v=2026-12-17f"></script>
+  <script src="sound.js?v=2026-12-17f"></script>
+  <script src="parts-and-input.js?v=2026-12-17f"></script>
+  <script src="input.js?v=2026-12-17f"></script>
+  <script src="world-and-art.js?v=2026-12-17f"></script>
+  <script src="combat.js?v=2026-12-17f"></script>
+  <script src="game.js?v=2026-12-17f"></script>
+  <script src="scenery.js?v=2026-12-17f"></script>
+  <script src="props.js?v=2026-12-17f"></script>
+  <script src="items.js?v=2026-12-17f"></script>
+  <script src="levels.js?v=2026-12-17f"></script>
+  <script src="battle.js?v=2026-12-17f"></script>
+  <script src="battle-events.js?v=2026-12-17f"></script>
+  <script src="flight.js?v=2026-12-17f"></script>
+  <script src="pits.js?v=2026-12-17f"></script>
+  <script src="skates.js?v=2026-12-17f"></script>
+  <script src="saw.js?v=2026-12-17f"></script>
+  <script src="records.js?v=2026-12-17f"></script>
+  <script src="movelist.js?v=2026-12-17f"></script>
+  <script src="specials.js?v=2026-12-17f"></script>
+  <script src="settings.js?v=2026-12-17f"></script>
+  <script src="cortex.js?v=2026-12-17f"></script>
+  <script src="ultimate.js?v=2026-12-17f"></script>
+  <script src="parts.js?v=2026-12-17f"></script>
+  <script src="padsetup.js?v=2026-12-17f"></script>
+  <script src="padnav.js?v=2026-12-17f"></script>
+  <script src="fit.js?v=2026-12-17f"></script>
 </body>
 </html>
