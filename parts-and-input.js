@@ -151,6 +151,9 @@ function getValidGamepads() {
     if (!gp || !gp.connected) continue;
     const id = (gp.id || '').toLowerCase();
     if (id.includes('g25') || id.includes('wheel') || id.includes('pedal') || id.includes('handbrake') || id.includes('flight')) continue;
+    // a controller set up with the SET UP CONTROLLER wizard uses exactly what was recorded - no guessing
+    const setup = window.Game.PadSetup && window.Game.PadSetup.apply(gp);
+    if (setup) { valid.push(setup); continue; }
     let pad = window.Game.PadFix ? window.Game.PadFix.wrap(gp) : gp;
     if (window.Game.LetterSwap) pad = window.Game.LetterSwap.apply(valid.length, pad);
     valid.push(pad);

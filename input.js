@@ -252,8 +252,10 @@
           <div style="color:#b39ddb; font-size:11px;">P${tab + 1} USES:</div>
           <button class="cyberBtn" data-src="1" style="padding:5px 8px; font-size:11px;">${srcLabel} ▸</button>
           <div style="font-size:10px; color:${pad ? '#00e676' : '#ff4081'}; text-align:center;">${pad ? 'CONNECTED: ' + pad.id.slice(0, 48) : (pads.length ? 'NOT FOUND - TRY ANOTHER SLOT' : 'NO CONTROLLERS DETECTED<br>PRESS A BUTTON ON YOUR PAD')}</div>
-          ${window.Game.PadFix ? `<button class="cyberBtn" data-padfix="1" style="padding:4px 6px; font-size:10px; border-color:#ffd740; color:#ffd740;">${window.Game.PadFix.label(pad)}</button>` : ''}
-          ${window.Game.LetterSwap ? `<button class="cyberBtn" data-swap="1" style="padding:4px 6px; font-size:10px; border-color:#00e676; color:#00e676;">${window.Game.LetterSwap.label(tab, pad)}</button>` : ''}
+          ${window.Game.PadFix && !(pad && pad.setup) ? `<button class="cyberBtn" data-padfix="1" style="padding:4px 6px; font-size:10px; border-color:#ffd740; color:#ffd740;">${window.Game.PadFix.label(pad)}</button>` : ''}
+          ${pad && window.Game.PadSetup ? `<button class="cyberBtn" data-setup="1" style="padding:6px 8px; font-size:11px; border-color:#00e676; color:#05030d; background:#00e676; font-weight:900;">🎮 SET UP THIS CONTROLLER</button>` : ''}
+          ${pad && pad.setup ? `<div style="font-size:10px; color:#00e676;">USING YOUR SETUP ✓ <button class="cyberBtn" data-unsetup="1" style="padding:1px 5px; font-size:9px; border-color:#ff4081; color:#ff4081;">CLEAR</button></div>` : ''}
+          ${window.Game.LetterSwap && !(pad && pad.setup) ? `<button class="cyberBtn" data-swap="1" style="padding:4px 6px; font-size:10px; border-color:#00e676; color:#00e676;">${window.Game.LetterSwap.label(tab, pad)}</button>` : ''}
           <div class="stick"><i id="ctlStickDot"></i></div>
           <div style="color:#b39ddb; font-size:10px;">LIVE BUTTONS</div>
           <div class="rawBtns" id="ctlRaw"></div>
@@ -272,6 +274,11 @@
     if (b.dataset.tab) { tab = +b.dataset.tab; listening = null; captureKey = null; render(); }
     else if (b.dataset.close) close();
     else if (b.dataset.reset) { if (window.Game.PadFix) window.Game.PadFix.reset(); if (window.Game.LetterSwap) window.Game.LetterSwap.reset(tab); cfg[tab] = defaults()[tab]; if (tab === 0) window.Game.PadMap = cfg[0].pad; save(); listening = null; render(); }
+    else if (b.dataset.setup) {
+      const pad = padFor(tab);
+      if (pad && window.Game.PadSetup) window.Game.PadSetup.start(tab, pad.index, () => render());
+    }
+    else if (b.dataset.unsetup) { const pad = padFor(tab); if (pad && window.Game.PadSetup) window.Game.PadSetup.clear(pad.id); render(); }
     else if (b.dataset.swap) { if (window.Game.LetterSwap) window.Game.LetterSwap.cycle(tab); render(); }
     else if (b.dataset.padfix) { if (window.Game.PadFix) window.Game.PadFix.cycle(); render(); }
     else if (b.dataset.src) {
