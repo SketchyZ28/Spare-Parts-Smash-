@@ -271,7 +271,7 @@
     if (!b) return;
     if (b.dataset.tab) { tab = +b.dataset.tab; listening = null; captureKey = null; render(); }
     else if (b.dataset.close) close();
-    else if (b.dataset.reset) { cfg[tab] = defaults()[tab]; if (tab === 0) window.Game.PadMap = cfg[0].pad; save(); listening = null; render(); }
+    else if (b.dataset.reset) { if (window.Game.PadFix) window.Game.PadFix.reset(); if (window.Game.LetterSwap) window.Game.LetterSwap.reset(tab); cfg[tab] = defaults()[tab]; if (tab === 0) window.Game.PadMap = cfg[0].pad; save(); listening = null; render(); }
     else if (b.dataset.swap) { if (window.Game.LetterSwap) window.Game.LetterSwap.cycle(tab); render(); }
     else if (b.dataset.padfix) { if (window.Game.PadFix) window.Game.PadFix.cycle(); render(); }
     else if (b.dataset.src) {

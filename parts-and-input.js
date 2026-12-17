@@ -110,13 +110,14 @@ window.Game.PadFix = (function () {
   }
 
   function setMode(m) { mode = m; try { localStorage.setItem(KEY, m); } catch (e) {} }
-  function cycle() { setMode(mode === 'auto' ? 'on' : mode === 'on' ? 'off' : 'auto'); return mode; }
+  function cycle() { setMode(mode === 'auto' ? 'off' : 'auto'); return mode; }   // AUTO / OFF only - forcing it on scrambles normal pads
   function label(pad) {
     const st = pad && pad.fixed;
     const now = st === 'scrambled' ? 'FIXING SCRAMBLED BUTTONS' : st === 'triggers' ? 'IGNORING STUCK TRIGGERS' : 'NOT NEEDED';
     return `LAYOUT FIX: ${mode.toUpperCase()} (${mode === 'off' ? 'OFF' : now}) ▸`;
   }
-  return { wrap, cycle, label, get mode() { return mode; } };
+  if (mode === 'on') setMode('auto');
+  return { wrap, cycle, label, reset: () => setMode('auto'), get mode() { return mode; } };
 })();
 
 // ---------- NINTENDO LETTER SWAP ----------
@@ -137,7 +138,8 @@ window.Game.LetterSwap = (function () {
   }
   function cycle(slot) { const m = modes[slot] || 'auto'; modes[slot] = m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'; try { localStorage.setItem(KEY, JSON.stringify(modes)); } catch (e) {} }
   function label(slot, pad) { const m = modes[slot] || 'auto'; return `A/B X/Y SWAP: ${m.toUpperCase()} (${pad && pad.swapped ? 'SWAPPED' : 'AS-IS'}) ▸`; }
-  return { apply, cycle, label };
+  function reset(slot) { modes[slot] = 'auto'; try { localStorage.setItem(KEY, JSON.stringify(modes)); } catch (e) {} }
+  return { apply, cycle, label, reset };
 })();
 
 function getValidGamepads() {
