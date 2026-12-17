@@ -74,7 +74,16 @@ function renderHangarCards() {
   window.Game.SquadSlots.forEach((s, idx) => {
     const col = cat.colors[s.colorIdx];
     const modeName = cat.modes[s.modeIdx];
-    const padTag = pads[idx] ? 'CONTROLLER ' + (idx + 1) : (idx === 0 ? 'KEYS: WASD' : (idx === 1 ? 'KEYS: ARROWS' : (modeName === 'CPU' ? 'CPU PILOT' : 'NEEDS A PAD')));
+    // phones and tablets have no keyboard, so a human slot without a controller asks for a button press
+    // (browsers hide a controller from the page until one of its buttons is pressed)
+    const touchOnly = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    const joinTag = '<span class="joinTag">PRESS A TO JOIN</span>';
+    const padTag = pads[idx] ? '🎮 CONTROLLER ' + (idx + 1)
+      : modeName === 'CPU' ? 'CPU PILOT'
+      : modeName === 'OFF' ? ''
+      : (!touchOnly && idx === 0) ? 'KEYS: WASD'
+      : (!touchOnly && idx === 1) ? 'KEYS: ARROWS'
+      : joinTag;
     const parts = { headId: cat.heads[s.headIdx].id, armId: cat.arms[s.armIdx].id, torsoId: cat.torsos[s.torsoIdx].id, legId: cat.legs[s.legIdx].id };
     const special = window.Game.Specials ? window.Game.Specials.describe(parts).name : '';
     const modeCol = modeName === 'HUMAN' ? '#00e676' : (modeName === 'CPU' ? '#ff9100' : '#777');
@@ -96,7 +105,7 @@ function renderHangarCards() {
       <div class="previewWin">
         <canvas class="previewCanvas" data-slot="${idx}"></canvas>
         <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-        <div class="winTag left">${padTag}</div>
+        ${padTag ? `<div class="winTag left">${padTag}</div>` : ''}
         ${modeName === 'OFF' ? '<div class="winOff">SLOT EMPTY<br><small>CLICK OFF TO ADD</small></div>' : `<div class="winTag right">★ ${special}</div>`}
       </div>
       ${row('HEAD', 'head', cat.heads[s.headIdx].name)}

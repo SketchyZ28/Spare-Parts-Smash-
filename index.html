@@ -126,6 +126,13 @@
                   linear-gradient(180deg, color-mix(in srgb, var(--team) 10%, rgba(10,4,30,0.18)), rgba(0,0,0,0.22));
       box-shadow: inset 0 0 22px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.25); }
     .winTag, .winOff, .corner { z-index: 2; }
+    /* controller status sits at the TOP of the preview so it never runs into the special-move name */
+    .winTag.left { top: 6px; bottom: auto; }
+    .joinTag { color: #ffd740; animation: joinBlink 1.1s steps(2, start) infinite; }
+    @keyframes joinBlink { 50% { opacity: 0.25; } }
+    #buildTag { display: inline-block; background: rgba(0,0,0,0.55); padding: 1px 8px; color: #9fb0c8 !important; }
+    .title80s, .subtitle { position: relative; }
+    .title80s::before { content: ''; position: absolute; inset: -4px -14px; background: radial-gradient(ellipse at center, rgba(5,3,13,0.7), rgba(5,3,13,0) 72%); z-index: -1; }
   </style>
 </head><body>
   <div id="gameWrap">
@@ -135,7 +142,7 @@
       <div style="text-align:center;">
         <div class="title80s">SPARE PARTS SMASH</div>
         <div class="subtitle">4-PLAYER ARCADE MECH BRAWLER</div>
-        <div id="buildTag" style="font-size:10px; letter-spacing:2px; color:#6f7a8a; margin-top:2px;">BUILD 2026-12-16c</div>
+        <div id="buildTag" style="font-size:10px; letter-spacing:2px; color:#6f7a8a; margin-top:2px;">BUILD 2026-12-16d</div>
       </div>
 
       <div class="squadGrid" id="squadGrid"></div>
@@ -159,8 +166,17 @@
   </div>
   <script>
     function toggleFull() {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-      else document.exitFullscreen().catch(() => {});
+      const el = document.documentElement;
+      const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (!isFull) {
+        if (req) { try { const r = req.call(el); if (r && r.catch) r.catch(fullTip); } catch (e) { fullTip(); } }
+        else fullTip();
+      } else if (exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+    }
+    function fullTip() {
+      if (window.Game && window.Game.Fit) window.Game.Fit.toast('TIP: SHARE ▸ ADD TO HOME SCREEN FOR FULL SCREEN', false, 4500);
     }
     document.getElementById('fullscreenBtn').addEventListener('click', toggleFull);
     window.addEventListener('keydown', (e) => {
@@ -169,32 +185,31 @@
     });
   </script>
   <script>window.Game = {};</script>
-  <script src="music.js?v=2026-12-16c"></script>
-  <script src="sound.js?v=2026-12-16c"></script>
-  <script src="parts-and-input.js?v=2026-12-16c"></script>
-  <script src="input.js?v=2026-12-16c"></script>
-  <script src="world-and-art.js?v=2026-12-16c"></script>
-  <script src="combat.js?v=2026-12-16c"></script>
-  <script src="game.js?v=2026-12-16c"></script>
-  <script src="scenery.js?v=2026-12-16c"></script>
-  <script src="props.js?v=2026-12-16c"></script>
-  <script src="items.js?v=2026-12-16c"></script>
-  <script src="levels.js?v=2026-12-16c"></script>
-  <script src="battle.js?v=2026-12-16c"></script>
-  <script src="battle-events.js?v=2026-12-16c"></script>
-  <script src="flight.js?v=2026-12-16c"></script>
-  <script src="pits.js?v=2026-12-16c"></script>
-  <script src="skates.js?v=2026-12-16c"></script>
-  <script src="saw.js?v=2026-12-16c"></script>
-  <script src="records.js?v=2026-12-16c"></script>
-  <script src="movelist.js?v=2026-12-16c"></script>
-  <script src="specials.js?v=2026-12-16c"></script>
-  <script src="settings.js?v=2026-12-16c"></script>
-  <script src="cortex.js?v=2026-12-16c"></script>
-  <script src="ultimate.js?v=2026-12-16c"></script>
-  <script src="parts.js?v=2026-12-16c"></script>
-  <script src="padnav.js?v=2026-12-16c"></script>
-</body>
-</html>
+  <script src="music.js?v=2026-12-16d"></script>
+  <script src="sound.js?v=2026-12-16d"></script>
+  <script src="parts-and-input.js?v=2026-12-16d"></script>
+  <script src="input.js?v=2026-12-16d"></script>
+  <script src="world-and-art.js?v=2026-12-16d"></script>
+  <script src="combat.js?v=2026-12-16d"></script>
+  <script src="game.js?v=2026-12-16d"></script>
+  <script src="scenery.js?v=2026-12-16d"></script>
+  <script src="props.js?v=2026-12-16d"></script>
+  <script src="items.js?v=2026-12-16d"></script>
+  <script src="levels.js?v=2026-12-16d"></script>
+  <script src="battle.js?v=2026-12-16d"></script>
+  <script src="battle-events.js?v=2026-12-16d"></script>
+  <script src="flight.js?v=2026-12-16d"></script>
+  <script src="pits.js?v=2026-12-16d"></script>
+  <script src="skates.js?v=2026-12-16d"></script>
+  <script src="saw.js?v=2026-12-16d"></script>
+  <script src="records.js?v=2026-12-16d"></script>
+  <script src="movelist.js?v=2026-12-16d"></script>
+  <script src="specials.js?v=2026-12-16d"></script>
+  <script src="settings.js?v=2026-12-16d"></script>
+  <script src="cortex.js?v=2026-12-16d"></script>
+  <script src="ultimate.js?v=2026-12-16d"></script>
+  <script src="parts.js?v=2026-12-16d"></script>
+  <script src="padnav.js?v=2026-12-16d"></script>
+  <script src="fit.js?v=2026-12-16d"></script>
 </body>
 </html>
