@@ -50,6 +50,75 @@ window.Game.SquadSlots = new Array(
   { label: 'P4', modeIdx: 1, headIdx: 0, armIdx: 2, torsoIdx: 1, legIdx: 2, colorIdx: 3 }
 );
 
+// ---------- SCRAMBLED-PAD FIX ----------
+// Some budget "Xbox-style" pads (e.g. AceGamer Aurora II over Bluetooth on Android) report their buttons in the
+// wrong slots: X shows up as Y, Y as LB, LB as BACK, RB as START, and both triggers read "fully pressed" at rest.
+// Tell-tale sign: both triggers already read pressed the moment the pad appears, and stay that way.
+// When we see that, translate the buttons back to what the labels say. Setting: AUTO / ON / OFF (CONTROLS menu).
+window.Game.PadFix = (function () {
+  const KEY = 'sparePartsSmash_padFix_v1';
+  let mode = 'auto';
+  try { mode = localStorage.getItem(KEY) || 'auto'; } catch (e) {}
+  const isAndroid = /Android/i.test(navigator.userAgent || '');
+  const seen = new Map();   // gp.index -> { id, firstT, state: 'watch' | 'scrambled' | 'triggers' | 'normal', rest6, rest7 }
+  const val = b => (b ? (typeof b.value === 'number' ? Math.max(b.value, b.pressed ? 1 : 0) : (b.pressed ? 1 : 0)) : 0);
+  const B = (on, v) => ({ pressed: !!on, touched: !!on, value: v !== undefined ? v : (on ? 1 : 0) });
+
+  function stateFor(gp) {
+    let s = seen.get(gp.index);
+    const t6 = val(gp.buttons[6]), t7 = val(gp.buttons[7]);
+    if (!s || s.id !== gp.id) {
+      s = { id: gp.id, firstT: performance.now(), state: (gp.buttons.length > 7 && t6 > 0.5 && t7 > 0.5) ? 'watch' : 'normal', rest6: t6, rest7: t7 };
+      seen.set(gp.index, s);
+    }
+    if (s.state === 'watch') {
+      if (t6 < 0.5 || t7 < 0.5) s.state = 'normal';                    // someone was just holding the triggers
+      else if (performance.now() - s.firstT > 600) {                    // still both "held" with nobody touching them
+        s.state = isAndroid ? 'scrambled' : 'triggers';
+        s.rest6 = t6; s.rest7 = t7;
+      }
+    }
+    return s;
+  }
+  // a trigger that rests "pressed" only counts when it moves well away from where it rests
+  const trig = (gp, i, rest) => { const v = val(gp.buttons[i]); const on = Math.abs(v - rest) > 0.5; return B(on, on ? 1 : 0); };
+
+  function wrap(gp) {
+    if (mode === 'off' || gp.mapping !== 'standard') return gp;
+    const s = stateFor(gp);
+    let st = s.state;
+    if (mode === 'on') st = (s.state === 'watch' || s.state === 'normal') ? 'scrambled' : s.state;
+    if (st === 'watch') {   // first half-second: hide the stuck triggers, leave the rest alone
+      const buttons = Array.from(gp.buttons, (b, i) => (i === 6 || i === 7) ? B(false) : b);
+      return { id: gp.id, index: gp.index, connected: gp.connected, mapping: gp.mapping, axes: gp.axes, buttons, timestamp: gp.timestamp };
+    }
+    if (st === 'normal') return gp;
+    const P = i => gp.buttons[i] || B(false);
+    const buttons = Array.from(gp.buttons, (b) => b);
+    buttons[6] = trig(gp, 6, s.rest6);
+    buttons[7] = trig(gp, 7, s.rest7);
+    if (st === 'scrambled') {
+      buttons[2] = P(3);                       // X  (reported as Y)
+      buttons[3] = P(4);                       // Y  (reported as LB)
+      buttons[4] = P(8);                       // LB (reported as BACK)
+      buttons[5] = P(9);                       // RB (reported as START)
+      buttons[8] = B(false);                   // the small buttons by HOME don't come through in this mode
+      const both = val(P(8)) > 0.5 && val(P(9)) > 0.5;
+      buttons[9] = B(both);                    // START = press LB + RB together
+    }
+    return { id: gp.id, index: gp.index, connected: gp.connected, mapping: 'standard', axes: gp.axes, buttons, timestamp: gp.timestamp, fixed: st };
+  }
+
+  function setMode(m) { mode = m; try { localStorage.setItem(KEY, m); } catch (e) {} }
+  function cycle() { setMode(mode === 'auto' ? 'on' : mode === 'on' ? 'off' : 'auto'); return mode; }
+  function label(pad) {
+    const st = pad && pad.fixed;
+    const now = st === 'scrambled' ? 'FIXING SCRAMBLED BUTTONS' : st === 'triggers' ? 'IGNORING STUCK TRIGGERS' : 'NOT NEEDED';
+    return `LAYOUT FIX: ${mode.toUpperCase()} (${mode === 'off' ? 'OFF' : now}) ▸`;
+  }
+  return { wrap, cycle, label, get mode() { return mode; } };
+})();
+
 function getValidGamepads() {
   if (!navigator.getGamepads) return new Array();
   const raw = navigator.getGamepads();
@@ -59,7 +128,7 @@ function getValidGamepads() {
     if (!gp || !gp.connected) continue;
     const id = (gp.id || '').toLowerCase();
     if (id.includes('g25') || id.includes('wheel') || id.includes('pedal') || id.includes('handbrake') || id.includes('flight')) continue;
-    valid.push(gp);
+    valid.push(window.Game.PadFix ? window.Game.PadFix.wrap(gp) : gp);
   }
   return valid;
 }

@@ -88,6 +88,13 @@ window.Game.Fit = (function () {
   window.addEventListener('gamepadconnected', (e) => {
     const n = slotOf(e.gamepad);
     toast(n ? `🎮 CONTROLLER ${n} READY — PLAYER ${n}` : '🎮 CONTROLLER CONNECTED');
+    // a scrambled pad is only recognised after its triggers have sat "stuck" for a moment
+    setTimeout(() => {
+      const pads = typeof getValidGamepads === 'function' ? getValidGamepads() : [];
+      const p = pads.find(q => q.index === e.gamepad.index);
+      if (p && p.fixed === 'scrambled') toast(`🎮 PLAYER ${pads.indexOf(p) + 1}: BUTTONS FIXED — LB + RB = START`, false, 3500);
+      if (typeof renderHangarCards === 'function' && window.Game.mode === 'hangar') renderHangarCards();
+    }, 900);
   });
   window.addEventListener('gamepaddisconnected', () => toast('CONTROLLER DISCONNECTED', true));
 
