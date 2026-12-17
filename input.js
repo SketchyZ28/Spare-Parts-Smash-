@@ -86,10 +86,28 @@
   // so a stick that was bumped (or misreported) on the first read still comes back to life.
   // On a 'standard' controller layout axes 0-3 are always the two sticks, so those are always trusted.
   const axisRest = new Map(); // pad.index -> { id, stuck: [bool], calm: [frames near centre] }
+  // Stick drift: a worn stick can rest a little off centre. Learn where each axis rests and measure from there.
+  // The rest point is taken on first sight (unless the stick is clearly being pushed) and re-learned whenever
+  // the stick sits still near centre for 1.5 s.
+  const driftMap = new Map(); // pad.index -> { id, b: [rest], last: [value], still: [timestamp] }
+  function undrift(pad, a, v) {
+    let d = driftMap.get(pad.index);
+    const now = performance.now();
+    if (!d || d.id !== pad.id) { d = { id: pad.id, b: pad.axes.map(x => Math.abs(x || 0) < 0.7 ? (x || 0) : 0), last: pad.axes.map(x => x || 0), still: pad.axes.map(() => now) }; driftMap.set(pad.index, d); }
+    if (Math.abs(v - (d.last[a] || 0)) > 0.03) d.still[a] = now;
+    d.last[a] = v;
+    // only re-learn when the whole stick is barely tilted (a held diagonal reads ~0.7 on each axis but ~1.0 overall)
+    const pair = a ^ 1, tilt = Math.hypot(v, pad.axes[pair] || 0);
+    if (now - d.still[a] > 1500 && tilt < 0.7) d.b[a] = v;
+    const b = d.b[a] || 0;
+    // rescale so a full push still reaches 1 in that direction
+    const out = v >= b ? (v - b) / Math.max(0.3, 1 - b) : (v - b) / Math.max(0.3, 1 + b);
+    return Math.max(-1, Math.min(1, out));
+  }
   function axis(pad, a) {
     if (!pad) return 0;
     const v = pad.axes[a] || 0;
-    if (pad.mapping === 'standard' && a < 4) return v;
+    if (pad.mapping === 'standard' && a < 4) return undrift(pad, a, v);
     let rest = axisRest.get(pad.index);
     if (!rest || rest.id !== pad.id) { rest = { id: pad.id, stuck: pad.axes.map(x => Math.abs(x || 0) > 0.5), calm: pad.axes.map(() => 0) }; axisRest.set(pad.index, rest); }
     if (rest.stuck[a]) {
@@ -97,9 +115,9 @@
       if (rest.calm[a] > 30) rest.stuck[a] = false;
       else return 0;
     }
-    return v;
+    return a < 4 ? undrift(pad, a, v) : v;
   }
-  window.addEventListener('gamepaddisconnected', (e) => axisRest.delete(e.gamepad.index));
+  window.addEventListener('gamepaddisconnected', (e) => { axisRest.delete(e.gamepad.index); driftMap.delete(e.gamepad.index); });
   const btnDown = (pad, i) => !!(pad && i !== null && i >= 0 && pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5));
 
   // ---------- per-frame state (computed ONCE, read by everyone) ----------
@@ -153,7 +171,7 @@
     taps = {};
   }
 
-  window.Game.Input = { newFrame, state: s => frameState[s], cfg: () => cfg, keyLabel, padName };
+  window.Game.Input = { newFrame, state: s => frameState[s], cfg: () => cfg, keyLabel, padName, axis };
   // Same API the rest of the game already uses - but now it never "uses up" a press
   window.Game.readSlotInput = function (slotIndex) {
     const s = frameState[slotIndex] || blank();

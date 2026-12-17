@@ -104,11 +104,13 @@ window.Game.PadNav = (function () {
     pads.forEach(p => {
       const was = prev.get(p.index) || [];
       const edge = i => pressed(p, i) && !was[i];
-      const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-      if (pressed(p, 12) || ay < -0.6) dir = 'up';
-      else if (pressed(p, 13) || ay > 0.6) dir = 'down';
-      else if (pressed(p, 14) || ax < -0.6) dir = 'left';
-      else if (pressed(p, 15) || ax > 0.6) dir = 'right';
+      // drift-corrected stick (same rest-point learning the game uses), with a firm push needed to move
+      const In = window.Game.Input;
+      const ax = In && In.axis ? In.axis(p, 0) : (p.axes[0] || 0), ay = In && In.axis ? In.axis(p, 1) : (p.axes[1] || 0);
+      if (pressed(p, 12) || ay < -0.65) dir = 'up';
+      else if (pressed(p, 13) || ay > 0.65) dir = 'down';
+      else if (pressed(p, 14) || ax < -0.65) dir = 'left';
+      else if (pressed(p, 15) || ax > 0.65) dir = 'right';
       if (edge(0)) a = true;
       if (edge(1)) bk = true;
       if (edge(9)) start = true;
