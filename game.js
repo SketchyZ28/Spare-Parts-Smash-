@@ -281,7 +281,10 @@ function applyFloorHazards(f) {
       window.Game.Sound.boom();
       addSparks(f.x, f.y, '#ff4081', 18);
       addPopup(f.x, f.y - 60, 'PIT FALL! -25HP', '#ff4081');
-      f.x = Math.max(cameraX + 45, leftEdge - 60);
+      // climb back out on the rim you fell in from (it used to always be the left rim, so a CPU heading right fell in again and again)
+      const nearRight = (f.x - (f.vx || 0)) > (leftEdge + rightEdge) / 2;
+      f.x = nearRight && rightEdge + 60 < zoneLockX - 35 ? rightEdge + 60 : Math.max(cameraX + 45, leftEdge - 60);
+      f.hopVx = 0;
       f.vx = 0; f.vy = 0; f.z = 0; f.vz = 0;
       f.pitSafeTimer = 60;
       if (f.isSquad && window.Game.mode !== 'practice') damageFighter(f, 25, 0, '#ff4081');
@@ -441,15 +444,21 @@ function updateSquad() {
         const r = window.Game.Flight.rackFor(p);   // walk over and grab a jetpack off the rack
         const dx = r.x - p.x, dy = r.y - p.y;
         p.facing = dx >= 0 ? 1 : -1;
-        if (Math.abs(dx) > 6) p.x += Math.sign(dx) * Math.min(Math.abs(dx), baseSpeed * 0.8);
-        if (Math.abs(dy) > 6) p.y += Math.sign(dy) * Math.min(Math.abs(dy), baseSpeed * 0.65);
+        // set vx/vy (not just x/y) so the pit check sees which way we're heading and hops the pit instead of walking in
+        p.vx = Math.abs(dx) > 6 ? Math.sign(dx) * Math.min(Math.abs(dx), baseSpeed * 0.8) : 0;
+        p.vy = Math.abs(dy) > 6 ? Math.sign(dy) * Math.min(Math.abs(dy), baseSpeed * 0.65) : 0;
+        if (p.hopVx && p.z > 0) { p.vx = p.hopVx; p.vy = 0; } else p.hopVx = 0;   // committed to a pit hop
+        p.x = Math.max(cameraX + 35, Math.min(zoneLockX - 35, p.x + p.vx));
+        p.y = Math.max(245, Math.min(495, p.y + p.vy));
       } else {
         const lead = squad.find(m => !m.isCpu && m.hp > 0);
         if (lead && Math.abs(lead.x - p.x) > 110) {
           const far = Math.abs(lead.x - p.x) > 300;
           p.vx = Math.sign(lead.x - p.x) * baseSpeed * (far ? 0.85 : 0.42); p.vy = 0;
-          p.x += p.vx; p.facing = Math.sign(lead.x - p.x);
-        }
+          p.facing = Math.sign(lead.x - p.x);
+        } else p.vx = 0;
+        if (p.hopVx && p.z > 0) { p.vx = p.hopVx; p.vy = 0; } else p.hopVx = 0;   // committed to a pit hop
+        p.x = Math.max(cameraX + 35, Math.min(zoneLockX - 35, p.x + p.vx));
       }
     } else {
       if (inp.overdrive && window.Game.mode !== 'battle') triggerSquadOverdrive(p);
