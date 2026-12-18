@@ -243,6 +243,13 @@ window.Game.Flight = (function () {
     const bd = boardNow();
     const msg = P.launch ? (bd ? 'DROP IN!' : 'LIFT OFF!') : (Math.floor(time / 400) % 2 ? (bd ? 'GRAB A SNOWBOARD TO RIDE DOWN THE MOUNTAIN!' : 'GRAB A JETPACK TO FLY TO THE NEXT STAGE!') : `${bd ? 'SNOWBOARDS' : 'JETPACKS'}: ${have} / ${who.length}`);
     ctx.fillText(msg, w / 2, 178);
+    // next level's password, small in the right end of the banner
+    const pw = window.Game.mode === 'arena' && window.Game.Passwords ? window.Game.Passwords.codeFor(P.nextWave) : null;
+    if (pw && k >= 1) {
+      ctx.textAlign = 'right'; ctx.font = 'bold 9px monospace'; ctx.fillStyle = '#6f7a8a'; ctx.fillText('PASSWORD', w - 16, 140);
+      ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#9fb0c8'; ctx.fillText(pw.split('').join(' '), w - 16, 160);
+      ctx.textAlign = 'center';
+    }
     if (!P.launch && P.t > AUTO_LAUNCH - 300) { ctx.fillStyle = '#ff9100'; ctx.fillText(`AUTO LAUNCH IN ${Math.ceil((AUTO_LAUNCH - P.t) / 60)}`, w / 2, 206); }
     ctx.restore();
   }

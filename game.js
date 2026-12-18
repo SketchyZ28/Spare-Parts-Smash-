@@ -1022,6 +1022,8 @@ function handlePauseMenu() {
   ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 3; ctx.strokeRect(260, 140, 440, 300);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd740'; ctx.font = 'bold 28px monospace';
   ctx.fillText('GAME PAUSED', canvas.width / 2, 188);
+  const lvlCode = window.Game.mode === 'arena' && window.Game.Passwords ? window.Game.Passwords.codeFor(wave) : null;
+  if (lvlCode) { ctx.font = 'bold 11px monospace'; ctx.fillStyle = '#6f7a8a'; ctx.fillText(`LEVEL ${wave} PASSWORD:  ${lvlCode.split('').join(' ')}`, canvas.width / 2, 208); }
 
   const opts = new Array('RESUME GAME', 'CONTROLS & SETTINGS', 'TOGGLE FULLSCREEN', 'BAIL FROM SQUAD', 'QUIT TO HANGAR');
   opts.forEach((label, idx) => {
