@@ -10,7 +10,7 @@
 
 window.Game.Flight = (function () {
   const SPEED = 3.2;          // auto-scroll speed during the flight
-  const LENGTH = 2700;        // how far the flight goes (px)
+  const LENGTH = 4200;        // how far the flight goes (px) - about 20 s, long enough to enjoy the route
   const fl = { prep: null, active: false, t: 0, startX: 0, nextWave: 1, pickups: [], spawnT: 0, dronesLeft: 0, landing: 0, clouds: [], islands: [] };
 
   const PALETTES = [ // sky per destination stage
@@ -43,6 +43,7 @@ window.Game.Flight = (function () {
       if (fl.active) {
         const d = enemies.filter(e => e.isDrone && e.hp > 0).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
         alt = d ? d.z : 110;
+        if (window.Game.Journey) alt = window.Game.Journey.cpuAlt(p, alt);   // steer over / under route obstacles
       } else if (window.Game.mode === 'battle' && window.Game.Battle) {
         const A = window.Game.Battle.state.arena;
         alt = (p.x < A.PL + 30 || p.x > A.PR - 30) ? 80 : 0; // fly home when knocked off
@@ -218,7 +219,7 @@ window.Game.Flight = (function () {
 
   // ---------------- LEVEL-TO-LEVEL FLIGHT ----------------
   function start(nextWave) {
-    fl.prep = null; fl.active = true; fl.t = 0; fl.nextWave = nextWave; fl.landing = 0;
+    fl.prep = null; fl.active = true; fl.t = 0; fl.nextWave = nextWave; fl.landing = 0; fl.flightNo = (fl.flightNo || 0) + 1;
     fl.startX = cameraX;
     fl.spawnT = 140; fl.pickups = [];
     enemies = []; projectiles = []; powerups = []; barrels = []; pitGaps = []; floorTraps = []; droppedLimbs = []; incomingMissiles = [];
@@ -242,9 +243,7 @@ window.Game.Flight = (function () {
     }
     window.Game.Sound.overdrive();
     if (window.Game.Sound) window.Game.Sound.startMusic(8);
-    const next = window.Game.STAGE_NAMES[(nextWave - 1) % window.Game.STAGE_NAMES.length];
-    addPopup(cameraX + canvas.width / 2, 170, `JETPACK FLIGHT TO ${next}!`, '#ff9100');
-    addPopup(cameraX + canvas.width / 2, 200, 'HOLD JUMP TO FLY — DON\'T SINK INTO THE CLOUDS!', '#ffd740');
+    // (the route title card from journey.js announces the trip)
   }
 
   function spawnDrones() {
@@ -432,5 +431,5 @@ window.Game.Flight = (function () {
 
   window.Game.Scenery.register(99, flightBg, flightFg);
 
-  return { start, prepare, rackFor, give, take, thrust, drawJetpack, updateDrone, drawDrone, update, get active() { return fl.active; }, get preparing() { return !!fl.prep; }, state: fl };
+  return { start, prepare, rackFor, give, take, thrust, drawJetpack, updateDrone, drawDrone, update, flightBg, flightFg, LENGTH, SPEED, PALETTES, get active() { return fl.active; }, get preparing() { return !!fl.prep; }, state: fl };
 })();
