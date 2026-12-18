@@ -22,6 +22,8 @@ window.Game.Flight = (function () {
   // the trip off the Whiteout Ridge is a snowboard run, not a flight
   const boardTrip = nw => !!nw && window.Game.stageForWave && window.Game.stageForWave(nw) === 7 && window.Game.stageForWave(nw - 1) === 8;
   const boardNow = () => boardTrip(fl.prep ? fl.prep.nextWave : (fl.active ? fl.nextWave : 0));
+  // the trip off the Neon Highway is a dirtbike race (trail.js): the racks hold helmets
+  const trailNow = () => !!(fl.prep && window.Game.Trail && window.Game.Trail.isTrip(fl.prep.nextWave));
 
   // ---------------- JETPACK ----------------
   function give(p, frames) {
@@ -81,6 +83,7 @@ window.Game.Flight = (function () {
     }
     if (!f.jetpack || f.hp <= 0) return;
     if (f.board) return drawBoard(f, time);
+    if (trailNow()) return drawHelmetOn(f);
     const s = f.isBoss ? 1.55 : 1;
     const crawl = f.legId === 'ripped' ? 28 : 0;
     const sx = f.x - cameraX - (f.facing || 1) * 13 * s;
@@ -131,6 +134,18 @@ window.Game.Flight = (function () {
     // powder spray off the tail while riding
     if (!air && fl.active && Math.random() < 0.5) addSparks(f.x - (f.facing || 1) * 30, f.y - 2, '#ffffff', 1);
   }
+
+  // ---------------- DIRTBIKE HELMET (for the Coastal Trail race) ----------------
+  function drawHelmet(x, y, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    ctx.fillStyle = '#ff6d00'; ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-12, 6); ctx.quadraticCurveTo(-14, -14, 2, -15); ctx.quadraticCurveTo(15, -14, 14, 0); ctx.lineTo(18, 4); ctx.lineTo(8, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0b1a22'; ctx.fillRect(1, -6, 11, 7);
+    ctx.fillStyle = '#ffd740'; ctx.fillRect(-11, -4, 10, 3);
+    ctx.beginPath(); ctx.moveTo(-6, -15); ctx.lineTo(10, -17); ctx.lineTo(16, -12); ctx.lineTo(0, -12); ctx.closePath(); ctx.fillStyle = '#ff9100'; ctx.fill(); ctx.stroke();   // peak
+    ctx.restore();
+  }
+  function drawHelmetOn(f) { drawHelmet(f.x - cameraX + (f.facing || 1) * 2, f.y - (f.z || 0) - 62 * (f.isBoss ? 1.55 : 1), 1); }
 
   // ---------------- STAGE CLEAR: JETPACK RACK ----------------
   // When a stage is cleared a row of jetpacks appears on stands across the floor, one per robot still in the game.
@@ -209,6 +224,7 @@ window.Game.Flight = (function () {
       ctx.fillStyle = '#37474f'; ctx.fillRect(sx - 3, sy - 58, 6, 58); ctx.fillRect(sx - 14, sy - 60, 28, 5);
       if (r.taken) return;
       const bob = Math.sin(time * 0.005 + i) * 3;
+      if (trailNow()) { drawHelmet(sx, sy - 74 + bob, 1.4); const ay3 = sy - 112 + Math.abs(Math.sin(time * 0.006 + i)) * -8; ctx.fillStyle = '#ffd740'; ctx.beginPath(); ctx.moveTo(sx - 9, ay3); ctx.lineTo(sx + 9, ay3); ctx.lineTo(sx, ay3 + 11); ctx.closePath(); ctx.fill(); return; }
       if (boardNow()) {   // a snowboard stood up on its stand
         ctx.save(); ctx.translate(sx, sy - 60 + bob); ctx.rotate(-Math.PI / 2 + 0.12); boardShape(70, BOARD_COLS[i % 4], '#ffffff'); ctx.restore();
         const ay2 = sy - 112 + Math.abs(Math.sin(time * 0.006 + i)) * -8;
@@ -241,7 +257,8 @@ window.Game.Flight = (function () {
     const who = remaining(), have = who.filter(p => p.jetpack).length;
     ctx.font = 'bold 14px monospace'; ctx.fillStyle = '#ffd740';
     const bd = boardNow();
-    const msg = P.launch ? (bd ? 'DROP IN!' : 'LIFT OFF!') : (Math.floor(time / 400) % 2 ? (bd ? 'GRAB A SNOWBOARD TO RIDE DOWN THE MOUNTAIN!' : 'GRAB A JETPACK TO FLY TO THE NEXT STAGE!') : `${bd ? 'SNOWBOARDS' : 'JETPACKS'}: ${have} / ${who.length}`);
+    const tr = trailNow();
+    const msg = P.launch ? (tr ? 'START YOUR ENGINES!' : bd ? 'DROP IN!' : 'LIFT OFF!') : (Math.floor(time / 400) % 2 ? (tr ? 'GRAB A HELMET — DIRTBIKE RACE TO THE NEXT STAGE!' : bd ? 'GRAB A SNOWBOARD TO RIDE DOWN THE MOUNTAIN!' : 'GRAB A JETPACK TO FLY TO THE NEXT STAGE!') : `${tr ? 'HELMETS' : bd ? 'SNOWBOARDS' : 'JETPACKS'}: ${have} / ${who.length}`);
     ctx.fillText(msg, w / 2, 178);
     // next level's password, small in the right end of the banner
     const pw = window.Game.mode === 'arena' && window.Game.Passwords ? window.Game.Passwords.codeFor(P.nextWave) : null;
@@ -261,6 +278,7 @@ window.Game.Flight = (function () {
 
   // ---------------- LEVEL-TO-LEVEL FLIGHT ----------------
   function start(nextWave) {
+    if (window.Game.Trail && window.Game.Trail.isTrip(nextWave)) { fl.prep = null; fl.active = false; window.Game.Trail.start(nextWave); return; }
     fl.prep = null; fl.active = true; fl.t = 0; fl.nextWave = nextWave; fl.landing = 0; fl.flightNo = (fl.flightNo || 0) + 1;
     fl.startX = cameraX;
     fl.spawnT = 140; fl.pickups = [];

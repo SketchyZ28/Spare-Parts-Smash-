@@ -1105,6 +1105,11 @@ function gameLoop(time) {
       if (window.Game.readSlotInput(s).pause && !isPaused && window.Game.Join && window.Game.Join.rejoin(s)) break;   // START from a player who bailed = come back
       if (window.Game.readSlotInput(s).pause) { isPaused = !isPaused; pauseSelection = 0; window._pauseJustOpened = true; window._pauseSlot = s; break; }
     }
+    if (window.Game.Trail && window.Game.Trail.active && window.Game.mode === 'arena') {   // the Coastal Trail dirtbike race has the screen
+      window.Game.Trail.frame(time);
+      if (isPaused && !window.Game.joinOpen) handlePauseMenu();
+      ctx.restore(); requestAnimationFrame(gameLoop); return;
+    }
     if (window.Game.joinOpen && window.Game.drawHangarPreviews) window.Game.drawHangarPreviews(time);   // robot select open mid-match
     drawHazards(time);
     const Levels = window.Game.Levels;
