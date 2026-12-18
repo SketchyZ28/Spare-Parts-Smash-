@@ -28,8 +28,8 @@ window.Game.Settings = (function () {
   ];
   let s = load();
   function load() {
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) { if (!d.paceV) { if (d.pace >= 1 && PRESETS[d.preset] && d.preset !== 'CHAOS') d.pace = PRESETS[d.preset].pace; d.paceV = 2; } return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', ...d }; } } catch (e) {}
-    return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', paceV: 2 };
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) { if (!d.paceV) { if (d.pace >= 1 && PRESETS[d.preset] && d.preset !== 'CHAOS') d.pace = PRESETS[d.preset].pace; d.paceV = 2; } return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', deadzone: 0.35, ...d }; } } catch (e) {}
+    return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', paceV: 2, deadzone: 0.35 };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
   const inPlay = () => window.Game.mode === 'arena';
@@ -195,6 +195,7 @@ window.Game.Settings = (function () {
         const el = e.target;
         if (el.dataset.k) { s[el.dataset.k] = parseFloat(el.value); s.preset = 'CUSTOM'; el.closest('.row').querySelector('b').textContent = KNOBS.find(k => k.k === el.dataset.k).fmt(s[el.dataset.k]); markPreset(); }
         if (el.dataset.t) { s[el.dataset.t] = el.checked; }
+        if (el.dataset.dz) { s.deadzone = parseFloat(el.value); el.closest('.row').querySelector('b').firstChild.textContent = Math.round(s.deadzone * 100) + '%'; }
         save(); updateBtn();
       });
     }
@@ -213,10 +214,21 @@ window.Game.Settings = (function () {
         <label><input type="checkbox" data-t="easySpecial" ${s.easySpecial ? 'checked' : ''}> EASY SPECIALS: ATTACK + JUMP together fires your special</label>
         <label><input type="checkbox" data-t="musicVariety" ${s.musicVariety ? 'checked' : ''}> MUSIC CHANGES DURING LEVELS (speed-ups, breakdowns, key change)</label>
       </div>
+      <div class="row"><span>STICK DEADZONE</span><input type="range" data-dz="1" min="0.15" max="0.55" step="0.05" value="${s.deadzone ?? 0.3}"><b>${Math.round((s.deadzone ?? 0.35) * 100)}%<small id="dzLive" style="display:block;font-size:10px;color:#9ad7ff"></small></b></div>
+      <div class="note">Robot creeping on its own? Hold your stick still and watch the drift number - set the deadzone a bit above it. Light tilt = walk, full push = run.</div>
       <div class="row"><span>POP-UP TEXT</span><span style="display:flex;gap:6px">${['FULL', 'TIDY', 'MINIMAL'].map(m => `<button class="cyberBtn" data-pop="${m}" style="padding:6px 10px;font-size:11px;${s.popText === m ? 'background:#00e5ff;color:#05030d;' : ''}">${m}</button>`).join('')}</span><b>${{ FULL: 'every message', TIDY: 'combined, less spam', MINIMAL: 'big moments only' }[s.popText] || ''}</b></div>
       <div class="note">GAME PACE slows the whole game and the music together — great for little players. These apply to the campaign; Stadium Battle has its own CPU levels.</div>
       <div class="foot"><button class="cyberBtn" data-close="1" style="border-color:#00e676;color:#00e676">DONE</button></div>`;
     markPreset();
+    // live readout: how far each connected stick sits off centre right now
+    clearInterval(render._dz);
+    render._dz = setInterval(() => {
+      const el = document.getElementById('dzLive');
+      if (!el || modal.style.display === 'none') { clearInterval(render._dz); return; }
+      const I = window.Game.Input, pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+      if (!pads.length || !I || !I.axis) { el.textContent = 'no controller connected'; return; }
+      el.textContent = pads.map((pd, i) => `P${i + 1} stick: ${Math.round(Math.min(1, Math.hypot(I.axis(pd, 0), I.axis(pd, 1))) * 100)}%`).join('  ');
+    }, 150);
   }
   function updateBtn() { const b = document.getElementById('setBtn'); if (b) { b.textContent = 'DIFFICULTY: ' + s.preset; b.style.borderColor = b.style.color = COL[s.preset]; } }
   (function addButton() {

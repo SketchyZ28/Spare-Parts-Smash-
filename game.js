@@ -462,13 +462,17 @@ function updateSquad() {
       if (partsMenu) { ix = partsMenu.mx; iy = partsMenu.my; }
       const mag = Math.hypot(ix, iy);
       if (mag > 1) { ix /= mag; iy /= mag; }
-      // GAIT: a light tilt walks, a medium tilt jogs, a full push runs (keyboard = run)
-      if (mag > 0.05) {
-        const m = Math.min(1, mag);
-        const g = m < 0.62 ? 0.42 : (m < 0.9 ? 0.42 + (m - 0.62) / 0.28 * 0.58 : 1);
+      // GAIT: a light tilt walks, a medium tilt jogs, a full push runs (keyboard = run).
+      // Round deadzone (STICK DEADZONE setting) so a drifting stick doesn't creep the robot along.
+      const dz = inp.hasPad && !partsMenu ? ((window.Game.Settings && window.Game.Settings.get().deadzone) ?? 0.35) : 0.05;
+      if (mag < dz) { ix = 0; iy = 0; }
+      else {
+        const m = Math.min(1, mag), k = (m - dz) / Math.max(0.01, 1 - dz);   // 0 at the deadzone edge, 1 at a full push
+        const g = k < 0.43 ? 0.42 : (k < 0.86 ? 0.42 + (k - 0.43) / 0.43 * 0.58 : 1);
         ix = ix / m * g; iy = iy / m * g;
       }
-      p.gait = mag > 0.05 ? (Math.hypot(ix, iy) > 0.85 ? 'run' : (Math.hypot(ix, iy) > 0.5 ? 'jog' : 'walk')) : 'stand';
+      const gm = Math.hypot(ix, iy);
+      p.gait = gm > 0 ? (gm > 0.85 ? 'run' : (gm > 0.5 ? 'jog' : 'walk')) : 'stand';
 
       if (inp.somersault) triggerSomersault(p, ix);
 
@@ -501,7 +505,7 @@ function updateSquad() {
 
       if (inp.dash && p.dashCooldown <= 0 && !p.crouching && !isLegless) {
         p.dashTimer = 13; p.dashCooldown = p.legId === 'zoomies' ? 20 : 32;
-        p.dashDirX = mag > 0.2 ? ix : p.facing; p.dashDirY = mag > 0.2 ? iy : 0;
+        p.dashDirX = gm > 0 ? ix / gm : p.facing; p.dashDirY = gm > 0 ? iy / gm : 0;
         window.Game.Sound.dash(); addSparks(p.x, p.y - 30, p.neonColor, 12);
       }
 
