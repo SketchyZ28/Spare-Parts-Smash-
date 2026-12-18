@@ -106,7 +106,7 @@ function createSim(track) {
 
   // per-substep units (2 substeps per 60Hz frame)
   const SUB = 2, G = 0.112, MAXV = 5.8, ACC = 0.33, WB = 70;
-  const THR = +(globalThis.__THR ?? 0.0004), POP = +(globalThis.__POP ?? 0.004);
+  const THR = +(globalThis.__THR ?? 0.0004), POP = +(globalThis.__POP ?? 0.004), LIFT = +(globalThis.__LK ?? 0.0012), FLOAT0 = +(globalThis.__F0 ?? 0.0022), FADE = +(globalThis.__FD ?? 0.6);
   const HEAD = { x: -2, y: -50 };   // the rider's weight sits low, over the pegs (the head itself is checked separately)
   const S = {
     T, segs, groundY, closest,
@@ -186,8 +186,9 @@ function createSim(track) {
       // throttle torque lifts the front end (gravity pulls it back down); a fresh stab of gas pops it; leaning back adds to it
       if (alive && gas && S.contact[0]) {
         const sl = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60), up = isFinite(sl) ? sl - angle() : 0;
-        const fade = Math.max(0, Math.min(1, 1 - up / 0.95));   // past the balance point the throttle stops lifting it further
-        dw -= (THR * gas + POP * S.pop) * (lean < -0.05 ? 1 - lean * 0.3 : 1) * fade;
+        const fade = Math.max(0, Math.min(1, 1 - up / FADE));   // past the balance point the throttle stops lifting it further
+        const lb = lean < -0.05 ? (-lean - 0.05) / 0.95 : -1;
+        dw -= (THR * gas + POP * S.pop + (lb >= 0 ? gas * (FLOAT0 + LIFT * lb) : 0)) * fade;   // lean back + gas = float the front; more lean, higher float
       }
       S.pop *= 0.92;
       // a heavy bike: rotation settles on its own unless you're steering it
