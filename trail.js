@@ -104,7 +104,7 @@ window.Game.Trail = (function () {
     // windy waterfall gap #2
     ramp(190, -64, 'dirt'); gap(235, 360, 120, true); slope(640, 250, 'dirt'); flat(160, 'dirt');
     cp();
-    hills(520, 42, 1.5, 'dirt'); flat(80, 'dirt');
+    flat(120, 'dirt'); hills(520, 28, 1.5, 'dirt'); flat(80, 'dirt');
     // last climb, then the cliff drop into the graveyard
     slope(320, -130, 'dirt'); ramp(90, -30, 'dirt');
     M.drop = { x, top: y };
