@@ -384,8 +384,8 @@ function updateSquad() {
       p.z += p.vz; p.vz -= grav;
 
       // Latch onto enemy's head when falling onto them!
-      if (p.vz < 0 && p.z >= 48 && p.z <= 80 && !p.ridingTarget && !p.usingSpecial) {
-        const victim = foesOf(p).find(e => !e.downed && e.hp > 0 && !e.isBoss && !e.isDrone && !e.headRider && !e.ridingTarget && !(p.noRemountT > 0 && e === p.lastHost) && Math.abs(e.x - p.x) < 34 && Math.abs(e.y - p.y) < 28);
+      if (p.vz < 0 && p.z >= 18 && p.z <= 80 && !p.ridingTarget && !p.usingSpecial) {
+        const victim = foesOf(p).find(e => !e.downed && e.hp > 0 && !e.isBoss && !e.isDrone && !e.headRider && !e.ridingTarget && !(p.noRemountT > 0 && e === p.lastHost) && Math.abs(e.x - p.x) < 34 && Math.abs(e.y - p.y) < 28 && (e.legId === 'ripped' ? p.z <= 52 : p.z >= 48));
         if (victim) {
           p.ridingTarget = victim; victim.headRider = p; p.mountTimer = 0; p.vz = 0;
           window.Game.Sound.rip();
@@ -613,8 +613,9 @@ function updateEnemiesAndScroll() {
 
     if (e.z > 0 || e.vz !== 0) {
       e.z += e.vz; e.vz -= 0.65;
-      if (e.vz < 0 && e.z >= 48 && e.z <= 80 && !e.ridingTarget) {
-        const victim = livingSquad.find(p => !p.headRider && Math.abs(p.x - e.x) < 34 && Math.abs(p.y - e.y) < 28);
+      if (e.vz < 0 && e.z >= 18 && e.z <= 80 && !e.ridingTarget) {
+        // a legless robot's back is much lower than a standing robot's head
+        const victim = livingSquad.find(p => !p.headRider && Math.abs(p.x - e.x) < 34 && Math.abs(p.y - e.y) < 28 && (p.legId === 'ripped' ? e.z <= 52 : e.z >= 48));
         if (victim) {
           e.ridingTarget = victim; victim.headRider = e; e.mountTimer = 0; e.vz = 0;
           window.Game.Sound.rip();
