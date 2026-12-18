@@ -422,8 +422,10 @@ function updateSquad() {
         p.facing = dx >= 0 ? 1 : -1;
         const isRanged = p.armId === 'laserBlaster' || p.armId === 'novaWand' || p.armId === 'balloonGun' || p.armId === 'flamethrower';
         const desiredDist = downedMate ? 45 : (isRanged ? 200 : 62);
-        p.vx = Math.abs(dx) > desiredDist ? Math.sign(dx) * (baseSpeed * 0.78) : 0;
-        p.vy = Math.abs(dy) > 18 ? Math.sign(dy) * (baseSpeed * 0.65) : 0;
+        const urgent = downedMate || Math.abs(dx) > 320;   // run to a downed mate or a far fight, otherwise walk in
+        const pace = urgent ? 0.78 : 0.46;
+        p.vx = Math.abs(dx) > desiredDist ? Math.sign(dx) * (baseSpeed * pace) : 0;
+        p.vy = Math.abs(dy) > 18 ? Math.sign(dy) * (baseSpeed * pace * 0.83) : 0;
         if (p.hopVx && p.z > 0) { p.vx = p.hopVx; p.vy = 0; } else p.hopVx = 0;   // committed to a pit hop
         p.x = Math.max(cameraX + 35, Math.min(zoneLockX - 35, p.x + p.vx));
         p.y = Math.max(245, Math.min(495, p.y + p.vy));
@@ -438,7 +440,9 @@ function updateSquad() {
       } else {
         const lead = squad.find(m => !m.isCpu && m.hp > 0);
         if (lead && Math.abs(lead.x - p.x) > 110) {
-          p.x += Math.sign(lead.x - p.x) * baseSpeed * 0.85; p.facing = Math.sign(lead.x - p.x);
+          const far = Math.abs(lead.x - p.x) > 300;
+          p.vx = Math.sign(lead.x - p.x) * baseSpeed * (far ? 0.85 : 0.42); p.vy = 0;
+          p.x += p.vx; p.facing = Math.sign(lead.x - p.x);
         }
       }
     } else {
@@ -452,6 +456,13 @@ function updateSquad() {
       if (partsMenu) { ix = partsMenu.mx; iy = partsMenu.my; }
       const mag = Math.hypot(ix, iy);
       if (mag > 1) { ix /= mag; iy /= mag; }
+      // GAIT: a light tilt walks, a medium tilt jogs, a full push runs (keyboard = run)
+      if (mag > 0.05) {
+        const m = Math.min(1, mag);
+        const g = m < 0.62 ? 0.42 : (m < 0.9 ? 0.42 + (m - 0.62) / 0.28 * 0.58 : 1);
+        ix = ix / m * g; iy = iy / m * g;
+      }
+      p.gait = mag > 0.05 ? (Math.hypot(ix, iy) > 0.85 ? 'run' : (Math.hypot(ix, iy) > 0.5 ? 'jog' : 'walk')) : 'stand';
 
       if (inp.somersault) triggerSomersault(p, ix);
 
@@ -673,7 +684,13 @@ function updateEnemiesAndScroll() {
     e.facing = dx >= 0 ? 1 : -1;
     const isRanged = e.armId === 'laserBlaster' || e.armId === 'novaWand' || e.armId === 'balloonGun' || e.armId === 'flamethrower';
     const stopDist = isRanged ? 210 : (e.isBoss ? 88 : 60);
-    const spd = (isLegless ? 1.05 : (e.isBoss ? 1.65 : 2.0)) * (window.Game.Settings ? window.Game.Settings.get().enemySpeed : 1);
+    if (e.gaitMul === undefined) {   // gait personality: plodders, walkers, joggers and the odd sprinter
+      const byLeg = { mechWalkers: 0.72, heavyTreads: 0.8, zoomies: 1.4, rollerSkates: 1.25 }[e.legId];
+      e.gaitMul = e.isBoss ? 1 : (byLeg || [0.7, 0.85, 0.85, 1.05][Math.floor(Math.random() * 4)]);
+    }
+    // close the gap at their own gait; sprinters only burst when they're near
+    const burst = e.gaitMul > 1.2 && Math.abs(dx) < 260 ? 1.15 : (e.gaitMul > 1.2 ? 0.75 : 1);
+    const spd = (isLegless ? 1.05 : (e.isBoss ? 1.65 : 2.0 * e.gaitMul * burst)) * (window.Game.Settings ? window.Game.Settings.get().enemySpeed : 1);
 
     // Agile enemies can leap onto player heads!
     if (!isLegless && !e.isBoss && e.z === 0 && (e.legId === 'zoomies' || e.legId === 'mechWalkers') && Math.abs(dx) < 120 && Math.abs(dy) < 22 && Math.random() < 0.015) {

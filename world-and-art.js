@@ -435,9 +435,13 @@ function drawCyborg(c, time, scale = 1, isPreview = false) {
   const inAir = zHeight > 2;
 
   const moving = !c.downed && !(c.knockdownTimer > 0) && (Math.abs(c.vx || 0) > 0.15 || Math.abs(c.vy || 0) > 0.15);
-  const walkCycle = moving && !inAir && !c.crouching ? Math.sin(time * 0.015) : 0;
-  const idleBob = inAir || c.downed || c.crouching || isLegless ? 0 : (moving ? Math.abs(Math.cos(time * 0.015)) * -4 : Math.sin(time * 0.006) * 2.5);
-  const bodyLean = isLegless ? 1.15 : (c.stunned > 0 ? 0.42 : (c.crouching ? 0.28 : (c.attackTimer > 0 ? 0.25 : ((c.dashTimer || 0) > 0 ? 0.35 : (moving ? 0.12 : 0)))));
+  // stride follows real ground speed: slow steps when walking, long fast strides when running
+  const gSpd = moving ? Math.hypot(c.vx || 0, c.vy || 0) : 0;
+  const runAmt = Math.max(0, Math.min(1, (gSpd - 1.6) / 2.2));
+  if (moving && !inAir) c._wp = ((c._wp || 0) + 0.07 + gSpd * 0.045) % (Math.PI * 200);
+  const walkCycle = moving && !inAir && !c.crouching ? Math.sin(c._wp || 0) * (0.6 + 0.55 * runAmt) : 0;
+  const idleBob = inAir || c.downed || c.crouching || isLegless ? 0 : (moving ? Math.abs(Math.cos(c._wp || 0)) * -(1.5 + 3.5 * runAmt) : Math.sin(time * 0.006) * 2.5);
+  const bodyLean = isLegless ? 1.15 : (c.stunned > 0 ? 0.42 : (c.crouching ? 0.28 : (c.attackTimer > 0 ? 0.25 : ((c.dashTimer || 0) > 0 ? 0.35 : (moving ? 0.03 + 0.17 * runAmt : 0)))));
 
   const armorGrad = ctx.createLinearGradient(-15, -80, 15, -20);
   if (isFlashing) { armorGrad.addColorStop(0, '#ffffff'); armorGrad.addColorStop(1, '#ffffff'); }

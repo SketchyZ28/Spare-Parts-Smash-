@@ -22,6 +22,11 @@ function popLimbOff(target, dirX, preferLegs = false) {
   }
   window.Game.Sound.rip();
   addSparks(target.x, target.y - 30, '#ffd740', 22);
+  // quick slow-mo beat so you SEE the limb come off (not more than once every 2.5 s)
+  const now = performance.now();
+  if (now - (window.Game._lastRipSlow ?? -1e9) > 2500 && typeof cameraX === 'number' && target.x > cameraX - 20 && target.x < cameraX + 980) {
+    window.Game._lastRipSlow = now; window.Game.slowMoT = 24;
+  }
   return true;
 }
 

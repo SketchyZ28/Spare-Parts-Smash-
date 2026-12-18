@@ -12,8 +12,8 @@ window.Game.Settings = (function () {
   const KEY = 'sparePartsSmash_settings_v1';
   const PRESETS = {
     EASY:   { enemyCount: 0.6, enemyHp: 0.65, enemyDmg: 0.5, enemySpeed: 0.75, aggro: 0.55, drones: 0, pace: 0.8,  specialRate: 2.2, easySpecial: true },
-    NORMAL: { enemyCount: 1,   enemyHp: 1,    enemyDmg: 1,   enemySpeed: 1,    aggro: 1,    drones: 1, pace: 1,    specialRate: 1.3, easySpecial: true },
-    HARD:   { enemyCount: 1.4, enemyHp: 1.3,  enemyDmg: 1.35, enemySpeed: 1.15, aggro: 1.45, drones: 2, pace: 1,   specialRate: 1,   easySpecial: false },
+    NORMAL: { enemyCount: 1,   enemyHp: 1,    enemyDmg: 1,   enemySpeed: 1,    aggro: 1,    drones: 1, pace: 0.85,    specialRate: 1.3, easySpecial: true },
+    HARD:   { enemyCount: 1.4, enemyHp: 1.3,  enemyDmg: 1.35, enemySpeed: 1.15, aggro: 1.45, drones: 2, pace: 0.9,   specialRate: 1,   easySpecial: false },
     CHAOS:  { enemyCount: 2.2, enemyHp: 1.15, enemyDmg: 1.25, enemySpeed: 1.35, aggro: 2.2, drones: 3, pace: 1,    specialRate: 1.6, easySpecial: false }
   };
   const KNOBS = [
@@ -28,8 +28,8 @@ window.Game.Settings = (function () {
   ];
   let s = load();
   function load() {
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', ...d }; } catch (e) {}
-    return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY' };
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) { if (!d.paceV) { if (d.pace >= 1 && PRESETS[d.preset] && d.preset !== 'CHAOS') d.pace = PRESETS[d.preset].pace; d.paceV = 2; } return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', ...d }; } } catch (e) {}
+    return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', paceV: 2 };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
   const inPlay = () => window.Game.mode === 'arena';
@@ -45,7 +45,8 @@ window.Game.Settings = (function () {
     budget = Math.min(2, budget + dt * 0.06);
     if (budget < 0.92) { requestAnimationFrame(gameLoop); return; }
     budget = Math.max(0, budget - 1);
-    const p = (window.Game.mode === 'arena' || window.Game.mode === 'battle') && !isPaused ? s.pace : 1;
+    let p = (window.Game.mode === 'arena' || window.Game.mode === 'battle') && !isPaused ? s.pace : 1;
+    if (window.Game.slowMoT > 0 && !isPaused) { window.Game.slowMoT--; p *= 0.3; }   // limb-rip slow-mo beat
     acc += p;
     if (acc < 1) { requestAnimationFrame(gameLoop); return; }
     acc -= 1;
