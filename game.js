@@ -51,7 +51,48 @@ let incomingMissiles = new Array();
 const popups = new Array();
 const sparks = new Array();
 
-function addPopup(x, y, text, color = '#ffd740') { popups.push({ x, y, text, color, life: 50 }); }
+// ---------- pop-up text ----------
+// TIDY (default): hits on the same robot add up into one number, controls hints only show a couple of times,
+// repeats refresh instead of stacking, messages nudge apart, at most 6 on screen. MINIMAL: only the big moments.
+const POP_MAX = 6;
+const popSeen = {};
+const popClass = t => /^[-+]?\d+%?$/.test(t) ? 'dmg' : (/\[|->|PRESS |MASH|HOLD |KEEP HITTING|GRAB IT/.test(t) ? 'hint' : 'event');
+const popBig = t => /K\.?O\b|ELIMINAT|ULTIMATE|BOSS|CLEAR|LEVEL|ZONE|WIN|ROUND|SEVERED|IS BACK|RESPAWN|ALERT|INCOMING|FINAL|ROUTE|LIFT OFF|READY/.test(t);
+function popMode() { const S = window.Game.Settings; return (S && S.get && S.get().popText) || 'TIDY'; }
+function popTrim() {
+  while (popups.length > POP_MAX) {
+    let i = popups.findIndex(p => p.cls === 'dmg'); if (i < 0) i = popups.findIndex(p => p.cls === 'hint'); if (i < 0) i = 0;
+    popups.splice(i, 1);
+  }
+}
+function addPopup(x, y, text, color = '#ffd740') {
+  text = String(text);
+  const mode = popMode(), cls = popClass(text);
+  if (mode === 'FULL') { popups.push({ x, y, text, color, life: 50, cls }); return; }
+  if (cls === 'hint') {
+    if (mode === 'MINIMAL') return;
+    const key = text.replace(/\d+/g, '#'), seen = popSeen[key] || (popSeen[key] = { n: 0, t: -1e9 }), now = performance.now();
+    if (seen.n >= 2 || now - seen.t < 8000) return;            // each controls hint: twice per session, never back-to-back
+    seen.n++; seen.t = now;
+  }
+  if (cls === 'dmg') {
+    if (mode === 'MINIMAL') return;
+    const n = parseInt(text.replace(/[^\d]/g, ''), 10) || 0;
+    const near = popups.find(p => p.cls === 'dmg' && p.life > 14 && Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60);
+    if (near) { near.sum += n; near.text = (near.neg ? '-' : '') + near.sum + (near.pct ? '%' : ''); near.life = Math.max(near.life, 30); near.pop = 6; return; }
+    popups.push({ x, y, text, color, life: 34, cls, sum: n, pct: text.endsWith('%'), neg: text.startsWith('-'), pop: 6 });
+    popTrim(); return;
+  }
+  if (mode === 'MINIMAL' && !popBig(text)) return;
+  const same = popups.find(p => p.text === text && p.life > 8);
+  if (same) { same.life = 50; return; }
+  for (let k = 0; k < 4; k++) {                                 // nudge up so messages don't sit on top of each other
+    if (!popups.some(p => p.cls !== 'dmg' && Math.abs(p.x - x) < 140 && Math.abs(p.y - y) < 17)) break;
+    y -= 17;
+  }
+  popups.push({ x, y, text, color, life: 50, cls });
+  popTrim();
+}
 function addSparks(x, y, color = '#ffd740', count = 14) {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -785,10 +826,13 @@ function updateProjectilesAndFx(time) {
   if (window.Game.Props) window.Game.Props.drawDebris();
   Items.drawSparks();
 
-  ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+  ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   for (let i = popups.length - 1; i >= 0; i--) {
-    const p = popups[i]; p.y -= 0.9; p.life--;
+    const p = popups[i]; p.y -= p.cls === 'dmg' ? 0.7 : 0.9; p.life--;
     ctx.globalAlpha = Math.min(1, p.life / 15);
+    const sz = p.cls === 'dmg' ? 12 + (p.pop > 0 ? p.pop-- * 0.7 : 0) : (p.cls === 'hint' ? 11 : 14);
+    ctx.font = `bold ${sz.toFixed(1)}px monospace`;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,6,16,0.9)'; ctx.strokeText(p.text, p.x - cameraX, p.y);   // dark outline: readable on any background
     ctx.fillStyle = p.color; ctx.fillText(p.text, p.x - cameraX, p.y);
     ctx.globalAlpha = 1;
     if (p.life <= 0) popups.splice(i, 1);

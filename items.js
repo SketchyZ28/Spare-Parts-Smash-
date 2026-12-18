@@ -201,8 +201,13 @@ window.Game.Items = (function () {
     ctx.strokeStyle = Math.floor(time / 100) % 2 ? '#ffd740' : '#ff4081'; ctx.lineWidth = 1.5;
     const wx = isLeg ? sx - 20 : sx - 8;
     ctx.beginPath(); ctx.moveTo(wx, py - 2); ctx.lineTo(wx - 6, py - 8); ctx.moveTo(wx + 2, py); ctx.lineTo(wx - 7, py + 1); ctx.stroke();
-    ctx.fillStyle = isLeg ? '#00e676' : '#ffd740'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
-    ctx.fillText(`${String(dl.partId).toUpperCase()} ${isLeg ? 'LEGS' : 'ARM'}`, sx, py - 30);
+    // name tag: always in FULL text mode, otherwise only when a player is close enough to grab it
+    const S = window.Game.Settings, full = S && S.get && S.get().popText === 'FULL';
+    if (full || squad.some(f => !f.isCpu && f.hp > 0 && Math.abs(f.x - dl.x) < 120 && Math.abs(f.y - dl.y) < 70)) {
+      ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,6,16,0.85)';
+      const tag = `${String(dl.partId).toUpperCase()} ${isLeg ? 'LEGS' : 'ARM'}`;
+      ctx.strokeText(tag, sx, py - 30); ctx.fillStyle = isLeg ? '#00e676' : '#ffd740'; ctx.fillText(tag, sx, py - 30);
+    }
   }
 
   // Draw an item sprite at a screen position (used for held / thrown items)

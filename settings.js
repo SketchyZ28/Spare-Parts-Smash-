@@ -28,8 +28,8 @@ window.Game.Settings = (function () {
   ];
   let s = load();
   function load() {
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) return { ...PRESETS.NORMAL, musicVariety: true, ...d }; } catch (e) {}
-    return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true };
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', ...d }; } catch (e) {}
+    return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY' };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
   const inPlay = () => window.Game.mode === 'arena';
@@ -187,6 +187,7 @@ window.Game.Settings = (function () {
       modal.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.preset) { s = { ...s, ...PRESETS[b.dataset.preset], preset: b.dataset.preset }; save(); render(); updateBtn(); }
+        if (b.dataset.pop) { s.popText = b.dataset.pop; save(); render(); }
         if (b.dataset.close) modal.style.display = 'none';
       });
       modal.addEventListener('input', e => {
@@ -211,6 +212,7 @@ window.Game.Settings = (function () {
         <label><input type="checkbox" data-t="easySpecial" ${s.easySpecial ? 'checked' : ''}> EASY SPECIALS: ATTACK + JUMP together fires your special</label>
         <label><input type="checkbox" data-t="musicVariety" ${s.musicVariety ? 'checked' : ''}> MUSIC CHANGES DURING LEVELS (speed-ups, breakdowns, key change)</label>
       </div>
+      <div class="row"><span>POP-UP TEXT</span><span style="display:flex;gap:6px">${['FULL', 'TIDY', 'MINIMAL'].map(m => `<button class="cyberBtn" data-pop="${m}" style="padding:6px 10px;font-size:11px;${s.popText === m ? 'background:#00e5ff;color:#05030d;' : ''}">${m}</button>`).join('')}</span><b>${{ FULL: 'every message', TIDY: 'combined, less spam', MINIMAL: 'big moments only' }[s.popText] || ''}</b></div>
       <div class="note">GAME PACE slows the whole game and the music together — great for little players. These apply to the campaign; Stadium Battle has its own CPU levels.</div>
       <div class="foot"><button class="cyberBtn" data-close="1" style="border-color:#00e676;color:#00e676">DONE</button></div>`;
     markPreset();
