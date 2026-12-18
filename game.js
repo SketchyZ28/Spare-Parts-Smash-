@@ -1049,9 +1049,10 @@ function gameLoop(time) {
     if (window.Game.drawHangarPreviews) window.Game.drawHangarPreviews(time);
   } else {
     for (let s = 0; s < 4; s++) {
-      if (window.Game.settingsOpen) break;
+      if (window.Game.settingsOpen || window.Game.joinOpen) break;
       if (window.Game.readSlotInput(s).pause) { isPaused = !isPaused; pauseSelection = 0; window._pauseJustOpened = true; break; }
     }
+    if (window.Game.joinOpen && window.Game.drawHangarPreviews) window.Game.drawHangarPreviews(time);   // robot select open mid-match
     drawHazards(time);
     const Levels = window.Game.Levels;
     if (Levels) Levels.drawUnder(time);
@@ -1091,7 +1092,7 @@ function gameLoop(time) {
     window.Game.Items.drawScreenFx();
     if (window.Game.mode === 'battle' && window.Game.Battle) window.Game.Battle.drawHud(time); else drawHud(time);
     if (Ult) Ult.draw(time);
-    if (isPaused) handlePauseMenu();
+    if (isPaused && !window.Game.joinOpen) handlePauseMenu();
   }
 
   ctx.restore();

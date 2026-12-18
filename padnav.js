@@ -128,7 +128,7 @@ window.Game.PadNav = (function () {
 
     if (a && cur && list.includes(cur)) { cur.click(); setTimeout(() => { if (cur && !cur.isConnected) setCur(null); }, 0); }
     else if (bk) back(list);
-    else if (start) { const d = document.getElementById('deployBtn'); if (d && list.includes(d)) d.click(); }
+    else if (start) { const d = document.getElementById(window.Game.joinOpen ? 'joinResume' : 'deployBtn'); if (d && list.includes(d)) d.click(); }
   }
 
   // menus that rebuild their buttons (innerHTML) lose the highlighted element - find the one in the same spot

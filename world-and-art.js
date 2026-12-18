@@ -692,7 +692,7 @@ function drawCyborg(c, time, scale = 1, isPreview = false) {
       ctx.fillText(`REBOOTING (${Math.ceil(c.reviveTimer / 60)}s) - PRESS B!`, screenX, c.y - 36);
     } else if (c.isSquad) {
       ctx.fillStyle = neon;
-      ctx.fillText(`${c.label}${c.isCpu ? ' [CPU]' : ''}`, screenX, c.y - zHeight - 108 + crouchDrop);
+      ctx.fillText(`${c.label}${c.isCpu ? (c.autoCpu ? ' [CPU · A TO JOIN]' : ' [CPU]') : ''}`, screenX, c.y - zHeight - 108 + crouchDrop);
     } else if (!c.isBoss) {
       const bw = 42;
       ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(screenX - bw / 2, c.y - zHeight - 108 + crouchDrop, bw, 5);
