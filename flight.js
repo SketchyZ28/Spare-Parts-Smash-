@@ -331,12 +331,7 @@ window.Game.Flight = (function () {
       if (p.x > cameraX + canvas.width - 60) p.x = cameraX + canvas.width - 60;
       if (p.downed) { p.downed = false; p.hp = 20; }                // nobody dies in transit
       if (p.hp < 20) p.hp = 20;
-      if ((p.z || 0) <= 0.5 && fl.landing === 0) {                    // sank into the clouds
-        p.z = 1; p.vz = 14; p.knockdownTimer = 0;
-        if (p.hp > 30) p.hp -= 5;
-        addPopup(p.x, p.y - 60, 'AUTO-RESCUE BOOST!', '#ff9100');
-        window.Game.Sound.jump();
-      }
+      // (no auto-rescue bounce any more: sink to the bottom and you just skim along it - fly low for coins)
     });
     // drones arrive in waves
     if (fl.landing === 0 && --fl.spawnT <= 0 && cameraX - fl.startX < LENGTH - 500) { spawnDrones(); fl.spawnT = 260 + Math.random() * 120; }
