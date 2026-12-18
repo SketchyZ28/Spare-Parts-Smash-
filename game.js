@@ -336,6 +336,11 @@ function updateSquad() {
     if (p.noRemountT > 0) p.noRemountT--;
 
     const inp = p.isCpu ? {} : window.Game.readSlotInput(p.slot);
+    if (p.headRider && p.legId === 'ripped' && !p.isCpu && (inp.attack || inp.kick || inp.jump || inp.grab)) {
+      p.shakeMash = (p.shakeMash || 0) + 1;
+      if (p.shakeMash >= 5) shakeOffRider(p, -p.facing);
+    } else if (!p.headRider) p.shakeMash = 0;
+    if (p.headRider && p.legId === 'ripped' && p.isCpu && p.headRider.mountTimer > 70 && Math.random() < 0.05) shakeOffRider(p, -p.facing);
 
     // If riding an enemy's shoulders: pulse-drain HP until jumping off (Y) or enemy somersaults!
     if (p.ridingTarget) {
@@ -349,7 +354,7 @@ function updateSquad() {
         p.lastHost = host; p.noRemountT = 50;   // don't drop straight back onto the head you just left
         window.Game.Sound.jump();
       } else {
-        p.x = host.x; p.y = host.y; p.z = 76; p.facing = host.facing;
+        p.x = host.x; p.y = host.y; p.z = host.legId === 'ripped' ? 46 : 76; p.facing = host.facing;
         p.mountTimer++;
         if (p.poundCooldown > 0) p.poundCooldown--;
         if ((inp.attack || inp.kick) && !(p.poundCooldown > 0)) {
@@ -582,7 +587,7 @@ function updateEnemiesAndScroll() {
       const host = e.ridingTarget;
       if (host.hp <= 0 || host.downed) { host.headRider = null; e.ridingTarget = null; }
       else {
-        e.x = host.x; e.y = host.y; e.z = 76; e.facing = host.facing;
+        e.x = host.x; e.y = host.y; e.z = host.legId === 'ripped' ? 46 : 76; e.facing = host.facing;   // sits low on a legless robot's back
         e.mountTimer++;
         if (e.mountTimer % 35 === 0) {
           addPopup(e.x, e.y - 115, 'DRAINED! PRESS [LT] TO SPIKE!', '#ff4081');
@@ -613,7 +618,7 @@ function updateEnemiesAndScroll() {
         if (victim) {
           e.ridingTarget = victim; victim.headRider = e; e.mountTimer = 0; e.vz = 0;
           window.Game.Sound.rip();
-          addPopup(victim.x, victim.y - 115, 'ENEMY ON HEAD! PRESS [LT]!', '#ff4081');
+          addPopup(victim.x, victim.y - 115, victim.legId === 'ripped' ? 'ENEMY ON YOUR BACK! MASH TO SHAKE IT OFF!' : 'ENEMY ON HEAD! PRESS [LT]!', '#ff4081');
           return;
         }
       }

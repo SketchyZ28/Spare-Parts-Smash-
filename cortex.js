@@ -15,7 +15,7 @@
 
 window.Game.Cortex = (function () {
   const STAGE = 7;
-  const TANK_X = 2560, TANK_Y = 268;
+  let TANK_X = 2560; const TANK_Y = 268;   // TANK_X is set to the middle of the level's final screen when the fight starts
   let st = fresh();
   function fresh() { return { active: false, phase: 0, rings: [], bolts: [], shards: [], tankBroken: false, minionT: 360, ringT: 200, boltT: 300, intro: 0, victory: 0, talk: null, talkT: 0 }; }
 
@@ -29,6 +29,7 @@ window.Game.Cortex = (function () {
   // ---------------- spawning ----------------
   function spawnBoss() {
     st = fresh(); st.active = true; st.phase = 1; st.intro = 150;
+    TANK_X = (typeof levelWidth === 'number' ? levelWidth : 2880) - 480;   // front and centre on the final screen
     const m = hpMult();
     const tank = createFighter({ isSquad: false, isBoss: true, bossName: 'THE CORTEX', x: TANK_X, y: TANK_Y, headId: 'visor', armId: 'ripped', torsoId: 'synth', legId: 'ripped', neonColor: '#ff4fd8' });
     Object.assign(tank, { isDrone: true, cortexTank: true, z: 0, maxHp: Math.round(460 * m), facing: -1 });
@@ -109,6 +110,8 @@ window.Game.Cortex = (function () {
     if (!isStage()) { if (st.active && window.Game.mode !== 'arena') st = fresh(); return; }
     if (st.talkT > 0) st.talkT--;
     if (!st.active) return;
+    // once it's walking around, the Cortex never leaves the screen
+    enemies.forEach(e => { if (e.cortexBody || e.cortexSpider) e.x = Math.max(cameraX + 50, Math.min(cameraX + canvas.width - 50, e.x)); });
     const tank = find('cortexTank'), guards = enemies.filter(e => e.cortexGuard && e.hp > 0);
     const aggro = S().aggro;
 
@@ -136,32 +139,55 @@ window.Game.Cortex = (function () {
   // the body grabs players and steals their limbs
   function updateBody(b) {
     if (--b.ringT <= 0) { b.ringT = 420 / S().aggro; fireRing(b.x, b.y, b); }
+    living().forEach(p => { if (p.cortexSafeT > 0) p.cortexSafeT--; });
     if (b.grabT > 0) {
       b.grabT--;
       const v = b.grabVictim;
-      if (v && v.hp > 0) { v.x = b.x + b.facing * 40; v.y = b.y + 2; v.stunned = Math.max(v.stunned || 0, 4); }
+      if (v && v.hp > 0) {
+        // held out in front, dangling
+        v.x = b.x + b.facing * 62; v.y = b.y + 4; v.z = 26 + Math.sin(b.grabT * 0.5) * 3; v.vz = 0; v.stunned = Math.max(v.stunned || 0, 4);
+        // a human can mash any button to wriggle free
+        if (!v.isCpu && window.Game.readSlotInput) { const i = window.Game.readSlotInput(v.slot); if (i && (i.attack || i.kick || i.jump || i.grab || i.special)) v.grabMash = (v.grabMash || 0) + 1; }
+      }
+      // teammates hitting the Cortex hard make it let go; so does mashing
+      const hurt = (b.grabHp || b.hp) - b.hp;
+      if (v && v.hp > 0 && (hurt >= 24 || (v.grabMash || 0) >= 6)) { release(b, v, (v.grabMash || 0) >= 6 ? `${v.label} BROKE FREE!` : 'LET GO!'); return; }
       if (b.grabT === 0 && v && v.hp > 0) stealFrom(b, v);
       return;
     }
     if (--b.stealT > 0 || b.stunned > 0 || b.knockdownTimer > 0) return;
-    const v = living().filter(p => (p.armId !== 'ripped' || p.legId !== 'ripped') && Math.abs(p.x - b.x) < 80 && Math.abs(p.y - b.y) < 30 && (p.z || 0) < 20)[0];
+    // only robots standing in reach who haven't just been robbed; prefer someone new over the last victim
+    const near = living().filter(p => (p.armId !== 'ripped' || p.legId !== 'ripped') && !(p.cortexSafeT > 0) && !(p.knockdownTimer > 0) && Math.abs(p.x - b.x) < 80 && Math.abs(p.y - b.y) < 30 && (p.z || 0) < 20);
+    const v = near.find(p => p !== b.lastVictim) || near[0];
     if (!v) { b.stealT = 20; return; }
-    b.grabT = 34; b.grabVictim = v; b.facing = v.x < b.x ? -1 : 1;
+    b.grabT = 34; b.grabVictim = v; b.grabHp = b.hp; v.grabMash = 0; b.facing = v.x < b.x ? -1 : 1;
     window.Game.Sound.melee();
     addPopup(v.x, v.y - 110, 'GRABBED BY THE CORTEX!', '#ff4fd8');
+  }
+
+  function fling(b, v, power) {
+    v.knockdownTimer = 50; v.kbVx = b.facing * power; v.vz = 7; v.z = Math.max(v.z || 0, 6);
+    v.cortexSafeT = 360;                                  // ~6 s before it can grab this robot again
+    b.lastVictim = v; b.grabVictim = null; b.grabT = 0;
+  }
+  function release(b, v, msg) {
+    fling(b, v, 11);
+    b.stealT = Math.round(150 / S().aggro); b.stunned = Math.max(b.stunned || 0, 30);
+    addPopup(v.x, v.y - 120, msg, '#00e676');
+    window.Game.Sound.hit && window.Game.Sound.hit();
   }
 
   function stealFrom(b, v) {
     const before = droppedLimbs.length;
     const preferLegs = b.legId === 'ripped' && v.legId !== 'ripped';
-    if (!popLimbOff(v, b.facing, preferLegs) || droppedLimbs.length === before) { b.stealT = 120; return; }
+    if (!popLimbOff(v, b.facing, preferLegs) || droppedLimbs.length === before) { fling(b, v, 10); b.stealT = 120; return; }
     const part = droppedLimbs.pop();                    // snatch it before it hits the floor
     const key = part.kind === 'arm' ? 'armId' : 'legId';
-    if (b[key] !== 'ripped') droppedLimbs.push({ kind: part.kind, partId: b[key], x: b.x - b.facing * 40, y: b.y + 8, bob: 0 }); // drops the old one
+    if (b[key] !== 'ripped') droppedLimbs.push({ kind: part.kind, partId: b[key], x: b.x - b.facing * 120, y: b.y + 8, bob: 0 }); // tosses its old one away behind it (not back to the victim)
     b[key] = part.partId;
     b.stolen++;
     b.maxHp += 70; b.hp = Math.min(b.maxHp, b.hp + 70);
-    v.knockdownTimer = 50; v.kbVx = b.facing * 6;
+    fling(b, v, 13);
     shakeTimer = Math.max(shakeTimer, 10);
     addPopup(b.x, b.y - 150, `THE CORTEX STOLE ${v.label}'S ${part.kind.toUpperCase()}!`, '#ff4fd8');
     say(part.kind === 'leg' ? 'THE CORTEX: "LEGS! AT LAST I CAN WALK!"' : 'THE CORTEX: "OOH, THIS ONE IS SHARP."', 140);

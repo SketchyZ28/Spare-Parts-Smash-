@@ -108,7 +108,7 @@ window.Game.BattleEvents = (function () {
         if (e.t < e.warn) { alive().forEach(f => dodge(f, e.x, e.y, r)); if (e.type === 'missile' && e.t % Math.max(6, 24 - Math.floor(e.t / 6)) === 0) window.Game.Sound.missileWarn(); }
         if (e.t === e.warn + 12) { explode(e.x, e.y, r, e.type === 'missile' ? 24 : 15, e.type === 'missile' ? '#ff5252' : '#ff9100'); e.done = true; }
       } else if (e.type === 'laser') {
-        if (e.t < e.warn) { alive().forEach(f => { if (isBot(f) && Math.abs(f.y - e.y) < 36 && f.z === 0 && e.t > e.warn - 20) f.vz = 12; }); }
+        if (e.t < e.warn) { alive().forEach(f => { if (isBot(f) && f.legId !== 'ripped' && Math.abs(f.y - e.y) < 36 && f.z === 0 && e.t > e.warn - 20) f.vz = 12; }); }
         else {
           const A0 = A(); const k = (e.t - e.warn) / 70;
           e.bx = e.dir > 0 ? A0.PL - 40 + k * (A0.PR - A0.PL + 80) : A0.PR + 40 - k * (A0.PR - A0.PL + 80);

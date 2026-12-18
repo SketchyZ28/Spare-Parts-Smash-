@@ -165,7 +165,21 @@ function triggerAttack(attacker, forceKick = false) {
   });
 }
 
+// a legless robot can't flip, but it can roll and buck a rider off its back
+function shakeOffRider(user, dirX) {
+  const rider = user.headRider; if (!rider) return;
+  const dir = Math.abs(dirX) > 0.2 ? Math.sign(dirX) : -(user.facing || 1);
+  user.headRider = null; user.counterWarn = 0; user.shakeMash = 0;
+  rider.ridingTarget = null;
+  rider.x = user.x + dir * 30; rider.y = user.y; rider.z = 30; rider.vz = 6;
+  rider.knockdownTimer = 55; rider.noRemountT = 90; rider.lastHost = user;
+  if (!rider.isSquad) rider.thrownVx = dir * 7;                // enemies go flying (and bowl over their friends)
+  window.Game.Sound.sweep(); addSparks(user.x, user.y - 20, user.neonColor, 16);
+  addPopup(user.x, user.y - 90, 'SHOOK IT OFF!', '#00e676');
+  damageFighter(rider, 12, dir * 16, '#00e676', user);
+}
 function triggerSomersault(user, dirX) {
+  if (user && user.legId === 'ripped' && user.headRider && !user.downed && user.hp > 0) return shakeOffRider(user, dirX);
   if (!user || user.downed || user.hp <= 0 || (user.somersaultTimer || 0) > 0 || (user.somersaultCooldown || 0) > 0 || user.legId === 'ripped') return;
   const flipDir = Math.abs(dirX) > 0.2 ? Math.sign(dirX) : user.facing;
   user.somersaultTimer = 18;

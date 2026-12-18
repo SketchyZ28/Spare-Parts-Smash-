@@ -319,7 +319,7 @@ window.Game.Battle = (function () {
     // airborne off the stage: steer home and use the double jump
     if ((p.z || 0) > 0 && (p.x < A.PL + 20 || p.x > A.PR - 20)) {
       move(Math.sign(c - p.x) * baseSpeed, 0); p.facing = Math.sign(c - p.x) || 1;
-      if (p.vz < -1 && !p.airJumpUsed && Math.random() < [0.2, 0.5, 0.9][lvl]) { p.airJumpUsed = true; p.vz = 11; window.Game.Sound.jump(); }
+      if (p.vz < -1 && !p.airJumpUsed && p.legId !== 'ripped' && Math.random() < [0.2, 0.5, 0.9][lvl]) { p.airJumpUsed = true; p.vz = 11; window.Game.Sound.jump(); }
       return;
     }
     // somebody on my head: spike them!
