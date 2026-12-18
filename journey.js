@@ -18,6 +18,7 @@ window.Game.Journey = (function () {
   const smooth = k => k * k * (3 - 2 * k);
   const clamp01 = k => Math.max(0, Math.min(1, k));
   const N = idx => ((idx % 8) + 8) % 8;
+  const stageOf = nw => (window.Game.stageForWave ? window.Game.stageForWave(nw) : N(nw - 1));
 
   // ---------- the routes, keyed by the stage you're flying TO ----------
   // keys: [progress 0..1, altitude]. Obstacles: f = when they pass the squad, top/bottom = where they sit on screen then.
@@ -45,8 +46,14 @@ window.Game.Journey = (function () {
       obstacles: [{ kind: 'pipe', f: 0.25, top: 250, bottom: 296 }, { kind: 'stack', f: 0.35, top: 292 }, { kind: 'pipe', f: 0.46, top: 272, bottom: 318 }, { kind: 'stack', f: 0.58, top: 278 }, { kind: 'pipe', f: 0.7, top: 242, bottom: 288 }, { kind: 'stack', f: 0.86, top: 300 }] },
     7: { title: 'THE DESCENT', sub: 'FALL INTO THE CORTEX CORE', keys: [[0, 1600], [0.8, 250], [1, 0]], ground: 'chasm', far: 'strata', clouds: [],
       decor: [['crystal', 0.2, 200], ['crystal', 0.45, 260], ['crystal', 0.7, 220]],
-      obstacles: [{ kind: 'cable', f: 0.3, bottom: 185 }, { kind: 'cable', f: 0.44, bottom: 172 }, { kind: 'pylon', f: 0.55, top: 262, bottom: 306 }, { kind: 'cable', f: 0.66, bottom: 190 }, { kind: 'pylon', f: 0.78, top: 238, bottom: 280 }, { kind: 'spire', f: 0.92, top: 300 }] }
+      obstacles: [{ kind: 'cable', f: 0.3, bottom: 185 }, { kind: 'cable', f: 0.44, bottom: 172 }, { kind: 'pylon', f: 0.55, top: 262, bottom: 306 }, { kind: 'cable', f: 0.66, bottom: 190 }, { kind: 'pylon', f: 0.78, top: 238, bottom: 280 }, { kind: 'spire', f: 0.92, top: 300 }] },
+    8: { title: 'WHITEOUT CLIMB', sub: 'UP INTO THE BLIZZARD', keys: [[0, 40], [0.3, 260], [0.55, 420], [0.8, 560], [1, 640]], ground: 'ice', far: 'mountains', clouds: [700, 900],
+      decor: [['icefall', 0.14, 320], ['icefall', 0.32, 380], ['icefall', 0.5, 300], ['icefall', 0.7, 420], ['icefall', 0.86, 360]],
+      obstacles: [{ kind: 'icespire', f: 0.2, top: 300 }, { kind: 'cable', f: 0.33, bottom: 178 }, { kind: 'icespire', f: 0.46, top: 272 }, { kind: 'icespire', f: 0.6, top: 290 }, { kind: 'cable', f: 0.72, bottom: 186 }, { kind: 'icespire', f: 0.86, top: 268 }] },
+    // off the Whiteout Ridge: no jetpacks - SNOWBOARDS, straight down the mountain toward the castle cliff
+    board: { title: 'BLACK DIAMOND RUN', sub: 'SNOWBOARD DOWN TO THE CORTEX CORE', board: true, keys: [[0, 1500], [1, 60]], ground: 'ice', far: 'none', clouds: [], decor: [], obstacles: [] }
   };
+  const BOARD_SPEED = 2.2;   // extra downhill speed on top of the normal scroll
 
   let R = null;   // the trip being flown
   const fl = () => F.state;
@@ -60,8 +67,8 @@ window.Game.Journey = (function () {
   }
 
   function build() {
-    const s = fl(), to = N(s.nextWave - 1), from = N(s.nextWave - 2);
-    const def = ROUTES[to] || ROUTES[1];
+    const s = fl(), to = stageOf(s.nextWave), from = stageOf(s.nextWave - 1);
+    const def = (F.boardTrip && F.boardTrip(s.nextWave)) ? ROUTES.board : (ROUTES[to] || ROUTES[1]);
     const obs = def.obstacles.map(o => {
       const gPass = GROUND + altOf(def.keys, o.f), x = s.startX + o.f * F.LENGTH + 250;
       const w = o.w || { stack: 56, spire: 34, billboard: 130, pipe: 230, jib: 210, gantry: 70, satellite: 90, debris: 70, cabinet: 92, lighthouse: 64, cliff: 460, icespire: 70, cable: 22, pylon: 150 }[o.kind] || 60;
@@ -70,6 +77,142 @@ window.Game.Journey = (function () {
       return { kind: o.kind, x, w, h0: -400, h1: gPass - o.top };                                                                  // stands on the ground
     });
     R = { key: s.startX + ':' + s.nextWave + ':' + (s.flightNo || 0), startX: s.startX, def, from, to, obs, seed: s.nextWave * 7 + 3 };
+    if (def.board) buildBoard(s);
+  }
+
+  // ---------- SNOWBOARD RUN: things on the slope, in the lanes ----------
+  // rock / log = ollie over (JUMP), pine = carve around it (UP/DOWN), ramp = BIG AIR (and coins up high)
+  const BOARD_KINDS = { rock: { w: 46, d: 16, h: 34 }, log: { w: 34, d: 58, h: 26 }, pine: { w: 44, d: 18, h: 999 }, ramp: { w: 74, d: 30, h: 0 } };
+  function buildBoard(s) {
+    let seed = s.nextWave * 131 + (s.flightNo || 0) * 17 + 5;
+    const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    R.bobs = [];
+    s.pickups = [];
+    const end = s.startX + F.LENGTH - 380;
+    for (let x = s.startX + 760; x < end; x += 210 + r() * 120) {
+      const roll = r();
+      const kind = roll < 0.32 ? 'rock' : roll < 0.5 ? 'log' : roll < 0.78 ? 'pine' : 'ramp';
+      const y = 285 + r() * 180;
+      R.bobs.push(Object.assign({ kind, x, y, used: new Set() }, BOARD_KINDS[kind]));
+      if (kind === 'pine' && r() < 0.55) R.bobs.push(Object.assign({ kind: 'pine', x: x + 20 + r() * 40, y: y > 375 ? y - 95 : y + 95, used: new Set() }, BOARD_KINDS.pine));   // tree pairs: pick the gap
+      if (kind === 'ramp') for (let k = 0; k < 5; k++) s.pickups.push({ id: 'scrapCoin', x: x + 70 + k * 34, y, z: 60 + Math.sin(k / 4 * Math.PI) * 70, bob: k });
+      else if (r() < 0.5) { const ly = 285 + r() * 180; for (let k = 0; k < 4; k++) s.pickups.push({ id: 'scrapCoin', x: x + 110 + k * 30, y: ly, z: 14, bob: k }); }
+      if (r() < 0.12) s.pickups.push({ id: ['repairKit', 'energyCell', 'sodaCan'][Math.floor(r() * 3)], x: x + 150, y: 285 + r() * 180, z: 20, bob: 0 });
+    }
+  }
+  function updateBoard() {
+    // downhill: faster than a jetpack
+    cameraX += BOARD_SPEED; zoneLockX = cameraX + canvas.width;
+    const living = squad.filter(p => p.hp > 0);
+    living.forEach(p => {
+      if (!p.ridingTarget) p.x += BOARD_SPEED;
+      p.x = Math.max(cameraX + 70, Math.min(cameraX + canvas.width - 60, p.x));
+      p.y = Math.max(262, Math.min(482, p.y));
+      if (p._bumpT > 0) p._bumpT--;
+      // CPU riders: ollie the small stuff, carve around trees, aim for ramps
+      if (p.isCpu) {
+        const ahead = R.bobs.filter(o => o.x + o.w / 2 > p.x - 10 && o.x - p.x < 170 && Math.abs(o.y - p.y) < o.d + 26).sort((a, b) => a.x - b.x)[0];
+        if (ahead) {
+          const gap = ahead.x - ahead.w / 2 - p.x;
+          if (ahead.kind === 'pine') { const away = p.y > ahead.y ? 1 : -1; p.y += (p.y + away * 40 > 480 || p.y + away * 40 < 266 ? -away : away) * 3.2; }
+          else if (ahead.kind !== 'ramp' && gap < 58 && (p.z || 0) < 1) { p.vz = 10; window.Game.Sound.jump && window.Game.Sound.jump(); }
+        }
+      }
+      // hits
+      if (p._bumpT > 0) return;
+      for (const o of R.bobs) {
+        if (Math.abs(p.x - o.x) > o.w / 2 + 12 || Math.abs(p.y - o.y) > o.d + 10) continue;
+        if (o.kind === 'ramp') {
+          if ((p.z || 0) < 6 && !o.used.has(p)) {
+            o.used.add(p); p.vz = 14; p.z = Math.max(p.z || 0, 2);
+            teamScore += 100; p.points = (p.points || 0) + 100;
+            addPopup(p.x, p.y - 120, 'BIG AIR! +100', '#00e5ff'); addSparks(p.x, p.y, '#ffffff', 16);
+            window.Game.Sound.jump && window.Game.Sound.jump();
+          }
+          continue;
+        }
+        if ((p.z || 0) >= o.h) {   // cleared it
+          if (!o.used.has(p) && o.kind !== 'pine') { o.used.add(p); teamScore += 25; p.points = (p.points || 0) + 25; }
+          continue;
+        }
+        // WIPEOUT
+        p.hp = Math.max(20, p.hp - 6); p.hitFlash = 8; p._bumpT = 50; p.vz = 6; p.z = Math.max(p.z || 0, 2);
+        p.x -= 26; p.invulnTimer = Math.max(p.invulnTimer || 0, 40);
+        addPopup(p.x, p.y - 115, 'WIPEOUT!', '#ff9100'); addSparks(p.x, p.y - 10, '#ffffff', 22);
+        window.Game.Sound.hit && window.Game.Sound.hit();
+        break;
+      }
+    });
+  }
+  function drawBoardObs(o, t) {
+    const sx = o.x - cameraX, y = o.y;
+    if (sx < -120 || sx > canvas.width + 120) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(40,60,90,0.25)'; ctx.beginPath(); ctx.ellipse(sx, y + 2, o.w * 0.6, 8, 0, 0, Math.PI * 2); ctx.fill();
+    if (o.kind === 'rock') {
+      ctx.fillStyle = '#546e7a'; ctx.beginPath(); ctx.moveTo(sx - 24, y + 2); ctx.lineTo(sx - 16, y - 24); ctx.lineTo(sx + 4, y - 34); ctx.lineTo(sx + 22, y - 18); ctx.lineTo(sx + 25, y + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(sx - 16, y - 24); ctx.lineTo(sx + 4, y - 34); ctx.lineTo(sx + 16, y - 24); ctx.lineTo(sx, y - 22); ctx.closePath(); ctx.fill();
+    } else if (o.kind === 'log') {
+      // a row of ice blocks across the lanes: ollie over the line
+      for (let k = 0; k < 4; k++) {
+        const by = y - o.d + 8 + k * ((o.d * 2 - 8) / 3), bx = sx + 6 - k * 4;
+        ctx.fillStyle = 'rgba(40,60,90,0.25)'; ctx.fillRect(bx - 14, by - 2, 30, 6);
+        ctx.fillStyle = '#9fd8f2'; ctx.fillRect(bx - 13, by - 24, 26, 24);
+        ctx.fillStyle = '#d8f3ff'; ctx.fillRect(bx - 13, by - 28, 26, 5);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 9, by - 20, 4, 14);
+        ctx.strokeStyle = '#5fa8cc'; ctx.lineWidth = 1.5; ctx.strokeRect(bx - 13, by - 24, 26, 24);
+      }
+    } else if (o.kind === 'pine') {
+      ctx.fillStyle = '#3e2723'; ctx.fillRect(sx - 5, y - 26, 10, 26);
+      for (let k = 0; k < 3; k++) { const ty = y - 22 - k * 30, hw = 34 - k * 9;
+        ctx.fillStyle = '#1b4332'; ctx.beginPath(); ctx.moveTo(sx - hw, ty); ctx.lineTo(sx, ty - 46); ctx.lineTo(sx + hw, ty); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f1f8ff'; ctx.beginPath(); ctx.moveTo(sx - hw * 0.7, ty - 14); ctx.lineTo(sx, ty - 46); ctx.lineTo(sx + hw * 0.6, ty - 16); ctx.lineTo(sx, ty - 24); ctx.closePath(); ctx.fill(); }
+    } else if (o.kind === 'ramp') {
+      ctx.fillStyle = '#e3f2fd'; ctx.beginPath(); ctx.moveTo(sx - 37, y + 10); ctx.lineTo(sx + 37, y - 26); ctx.lineTo(sx + 37, y + 10); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = Math.floor(t / 200) % 2 ? '#00e5ff' : '#ff4081'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx - 37, y + 10); ctx.lineTo(sx + 37, y - 26); ctx.stroke();
+      ctx.fillStyle = '#ffd740'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillText('JUMP!', sx + 12, y + 6);
+    }
+    ctx.restore();
+  }
+  function boardBg(t) {
+    const pr = clamp01(prog()), a = alt();
+    // storm sky, lighter as you get lower
+    const g = ctx.createLinearGradient(0, 0, 0, 260);
+    g.addColorStop(0, '#141b26'); g.addColorStop(1, `rgb(${120 + pr * 40},${140 + pr * 30},${165 + pr * 20})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 260);
+    // far peaks rise as you drop down the mountain
+    const rise = (1 - a / 1500) * 90;
+    for (let layer = 0; layer < 2; layer++) {
+      const base = 250 - layer * 6, off = (dist() * (0.06 + layer * 0.1)) % 300;
+      ctx.fillStyle = layer ? 'rgba(80,100,130,0.9)' : 'rgba(150,170,200,0.7)';
+      ctx.beginPath(); ctx.moveTo(-300, base);
+      for (let x = -300 - off; x < canvas.width + 300; x += 150) { const h = 50 + ((Math.floor((x + off) / 150) * 37) % 60) + rise * (layer ? 1 : 0.6); ctx.lineTo(x + 75, base - h); ctx.lineTo(x + 150, base - h * 0.35); }
+      ctx.lineTo(canvas.width + 300, base); ctx.fill();
+    }
+    // the castle cliff grows as you head toward it
+    if (window.Game.Ridge) { const cs = 0.26 + pr * 0.26; window.Game.Ridge.drawCastle(700 - pr * 180, 242 + 255 * cs, cs, t, 0.55 + pr * 0.45); }   // its cliff foot is below the slope's edge
+    // the slope: snow, with carve lines and moguls rushing past
+    const sg = ctx.createLinearGradient(0, 240, 0, 520);
+    sg.addColorStop(0, '#dfe9f3'); sg.addColorStop(1, '#a9bfd6');
+    ctx.fillStyle = sg; ctx.fillRect(0, 240, canvas.width, 280);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(0, 240, canvas.width, 5);
+    // tree line along the top edge (fast parallax)
+    for (let k = 0; k < 14; k++) {
+      const tx = ((k * 97 - dist() * 1.15) % 1358 + 1358) % 1358 - 120, th = 30 + (k * 13) % 26;
+      ctx.fillStyle = '#24443a'; ctx.beginPath(); ctx.moveTo(tx - 12, 244); ctx.lineTo(tx, 244 - th); ctx.lineTo(tx + 12, 244); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(tx - 5, 244 - th * 0.55); ctx.lineTo(tx, 244 - th); ctx.lineTo(tx + 5, 244 - th * 0.55); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(120,150,190,0.35)'; ctx.lineWidth = 2;
+    for (let k = 0; k < 10; k++) { const lx = ((k * 157 - dist() * 1.0) % 1570 + 1570) % 1570 - 300, ly = 270 + (k * 53) % 230;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.quadraticCurveTo(lx + 90, ly + 14, lx + 200, ly + 4); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (let k = 0; k < 8; k++) { const mx = ((k * 233 - dist()) % 1864 + 1864) % 1864 - 200, my = 280 + (k * 71) % 210;
+      ctx.beginPath(); ctx.ellipse(mx, my, 46, 9, 0, Math.PI, 0); ctx.fill(); }
+    // obstacles, far lane first
+    R.bobs.slice().sort((p, q) => p.y - q.y).forEach(o => drawBoardObs(o, t));
+    // speed streaks
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (let k = 0; k < 16; k++) { const lx = ((k * 211 - t * 1.4) % 1100 + 1100) % 1100 - 70, ly = 30 + (k * 31) % 480; ctx.fillRect(lx, ly, 40 + (k % 3) * 18, 2); }
   }
   const keyNow = () => fl().startX + ':' + fl().nextWave + ':' + (fl().flightNo || 0);
   const active = () => F.active && R && R.key === keyNow();
@@ -83,6 +226,7 @@ window.Game.Journey = (function () {
   function update() {
     if (!F.active) return;
     if (!R || R.key !== keyNow()) build();
+    if (R.def.board) return updateBoard();
     const gY = GROUND + alt();
     squad.forEach(p => {
       if (p.hp <= 0) return;
@@ -125,7 +269,7 @@ window.Game.Journey = (function () {
   const rnd = (n) => { const x = Math.sin(n * 91.7 + R.seed * 13.1) * 43758.5; return x - Math.floor(x); };
 
   function sky(t, a) {
-    const pal = F.PALETTES[(fl().nextWave - 1) % F.PALETTES.length];
+    const pal = F.PALETTES[stageOf(fl().nextWave)] || F.PALETTES[0];
     const g = ctx.createLinearGradient(0, 0, 0, 520);
     g.addColorStop(0, pal[0]); g.addColorStop(0.55, pal[1]); g.addColorStop(1, pal[2]);
     ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 520);
@@ -299,6 +443,7 @@ window.Game.Journey = (function () {
       case 7: { ctx.fillStyle = '#1a0b24'; ctx.beginPath(); ctx.moveTo(x - 60, gY); ctx.lineTo(x - 30, gY - 360); ctx.lineTo(x + 30, gY - 360); ctx.lineTo(x + 60, gY); ctx.fill();
         const g = ctx.createRadialGradient(x, gY - 400, 6, x, gY - 400, 70); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#ff4fd8'); g.addColorStop(1, 'rgba(255,79,216,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, gY - 400, 70, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(127,246,255,0.6)'; ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x, gY - 400); ctx.lineTo(x + Math.cos(t * 0.002 + k * 1.6) * 160, gY - 400 + Math.sin(t * 0.002 + k * 1.6) * 60); ctx.stroke(); } break; }
+      case 8: if (window.Game.Ridge) window.Game.Ridge.drawCastle(x, gY, 0.9, t, 1); break;
     }
     ctx.restore();
   }
@@ -366,6 +511,7 @@ window.Game.Journey = (function () {
   function bg(t) {
     if (!F.active) return F.flightBg(t);
     if (!R || R.key !== keyNow()) build();
+    if (R.def.board) return boardBg(t);
     const a = alt(), gY = GROUND + a;
     sky(t, a);
     if (R.def.far === 'strata') strata(t, a); else far(t, a);
@@ -383,6 +529,10 @@ window.Game.Journey = (function () {
     F.flightFg(t);
     if (!F.active || !R) return;
     const a = alt(), gY = GROUND + a;
+    if (R.def.board) {   // blowing snow + the title card only
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (let k = 0; k < 40; k++) { const fx = ((k * 173 - t * (0.9 + (k % 4) * 0.3)) % 1000 + 1000) % 1000 - 20, fy = (k * 61 + t * 0.05 * (1 + k % 3)) % 520; ctx.fillRect(fx, fy, 2 + (k % 2), 2); }
+    } else {
     clouds(t, a, true);
     // warnings for obstacles about to scroll in
     R.obs.forEach(o => {
@@ -394,6 +544,7 @@ window.Game.Journey = (function () {
       else if (hang) { const y = Math.min(470, r.bottom); ctx.fillStyle = '#ff4fd8'; ctx.fillRect(946, 0, 4, y); ctx.strokeText('▼ STAY LOW', 930, y + 14); ctx.fillText('▼ STAY LOW', 930, y + 14); }
       else { ctx.fillStyle = '#ffd740'; ctx.fillRect(944, r.top, 6, r.bottom - r.top); ctx.strokeText('OVER / UNDER', 930, r.top - 4); ctx.fillText('OVER / UNDER', 930, r.top - 4); }
     });
+    }
     // altimeter
     const meters = Math.round(40 + a * 1.6), trend = altOf(R.def.keys, prog() + 0.02) - a;
     ctx.fillStyle = 'rgba(5,3,13,0.7)'; ctx.fillRect(canvas.width - 112, 122, 100, 34);

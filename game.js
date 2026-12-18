@@ -19,8 +19,13 @@ let zoneLockX = 960;
 let missileTimer = 420;
 
 // ===== STAGES =====
-const STAGE_NAMES = ['NEON CITY', 'SCRAPYARD FOUNDRY', 'ORBITAL STATION', 'NEON HIGHWAY', 'ARCADE GRAVEYARD', 'ICE MOON BASE', 'ROBOT FACTORY LINE', 'CORTEX CORE'];
+const STAGE_NAMES = ['NEON CITY', 'SCRAPYARD FOUNDRY', 'ORBITAL STATION', 'NEON HIGHWAY', 'ARCADE GRAVEYARD', 'ICE MOON BASE', 'ROBOT FACTORY LINE', 'CORTEX CORE', 'WHITEOUT RIDGE'];
 const STAGE_COUNT = STAGE_NAMES.length;
+// play order (stage numbers): the Whiteout Ridge comes right before the Cortex Core
+const STAGE_ORDER = [0, 1, 2, 3, 4, 5, 6, 8, 7];
+function stageForWave(w) { return STAGE_ORDER[(((Math.max(1, w) - 1) % STAGE_ORDER.length) + STAGE_ORDER.length) % STAGE_ORDER.length]; }
+window.Game.stageForWave = stageForWave;
+window.Game.STAGE_ORDER = STAGE_ORDER;
 const ZONES = 4;                 // screens per level (each 960px wide); the last one holds the boss
 const LAST_ZONE = ZONES - 1;
 window.Game.ZONES = ZONES;
@@ -28,7 +33,7 @@ function currentStageIdx() {
   if (window.Game.Flight && window.Game.Flight.active) return 99;
   if (window.Game.mode === 'battle' && window.Game.Battle) return window.Game.Battle.stageIdx();
   if (window.Game.mode === 'practice') return 2;
-  return (Math.max(1, wave) - 1) % STAGE_COUNT;
+  return stageForWave(wave);
 }
 window.Game.STAGE_NAMES = STAGE_NAMES;
 
@@ -201,10 +206,11 @@ function setupLevel(waveNum) {
   barrels.push({ x: 420, y: 310 }, { x: 1380, y: 320 }, { x: 2280, y: 435 }, { x: 3180, y: 330 });
 
   const stageNames = STAGE_NAMES;
-  addPopup(canvas.width / 2, 185, `LEVEL ${waveNum} // ${stageNames[(waveNum - 1) % STAGE_COUNT]}`, '#00e5ff');
-  if (window.Game.Props) window.Game.Props.setup((waveNum - 1) % STAGE_COUNT, false);
-  if (window.Game.Levels) window.Game.Levels.setup((waveNum - 1) % STAGE_COUNT, levelWidth);
-  if (window.Game.Sound) window.Game.Sound.startMusic((waveNum - 1) % STAGE_COUNT);
+  const stg = stageForWave(waveNum);
+  addPopup(canvas.width / 2, 185, `LEVEL ${waveNum} // ${stageNames[stg]}`, '#00e5ff');
+  if (window.Game.Props) window.Game.Props.setup(stg, false);
+  if (window.Game.Levels) window.Game.Levels.setup(stg, levelWidth);
+  if (window.Game.Sound) window.Game.Sound.startMusic(stg === 8 ? 5 : stg);
   spawnZoneEnemies(0);
 }
 
@@ -406,7 +412,7 @@ function updateSquad() {
 
     const isLegless = p.legId === 'ripped';
     const torso = cat.torsos.find(t => t.id === p.torsoId) || cat.torsos.at(0);
-    const onIce = window.Game.currentStageIdx && window.Game.currentStageIdx() === 5;
+    const onIce = window.Game.currentStageIdx && (window.Game.currentStageIdx() === 5 || (window.Game.currentStageIdx() === 8 && window.Game.Ridge && window.Game.Ridge.onIce(p)));
     const legSpeed = isLegless ? 0.52 : ({ zoomies: 1.24, rollerSkates: 1.34, iceSkates: onIce ? 1.42 : 1.12 }[p.legId] || 1.0);
     const dashMult = (p.usingSpecial && p.usingSpecial.id !== 'sawspin') ? 1 : (p.dashTimer > 0 ? 2.75 : (p.somersaultTimer > 0 ? 1.85 : 1));
     const baseSpeed = 4.2 * torso.speedMult * legSpeed * (p.warpTimer > 0 ? 1.45 : 1) * dashMult * (p.sawT > 0 ? 0.55 : 1);
@@ -925,7 +931,7 @@ function drawHud(time) {
 
   const stageNames = STAGE_NAMES;
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffd740'; ctx.font = 'bold 14px monospace';
-  const modeTxt = window.Game.mode === 'practice' ? 'TRAINING DOJO [START/P = PAUSE]' : `LVL ${wave} (${stageNames[(wave - 1) % STAGE_COUNT]})  //  TEAM: ${teamScore}`;
+  const modeTxt = window.Game.mode === 'practice' ? 'TRAINING DOJO [START/P = PAUSE]' : `LVL ${wave} (${stageNames[stageForWave(wave)]})  //  TEAM: ${teamScore}`;
   ctx.fillText(modeTxt, canvas.width - 20, 76);
 
   const flying = window.Game.Flight && (window.Game.Flight.active || window.Game.Flight.preparing);

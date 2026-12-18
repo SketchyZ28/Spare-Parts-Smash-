@@ -10,7 +10,7 @@
 window.Game.Skates = (function () {
   const prev = new Map();
   const isSkater = f => f && (f.legId === 'rollerSkates' || f.legId === 'iceSkates');
-  const onIce = () => window.Game.currentStageIdx && window.Game.currentStageIdx() === 5;
+  const onIce = (f) => window.Game.currentStageIdx && (window.Game.currentStageIdx() === 5 || (window.Game.currentStageIdx() === 8 && window.Game.Ridge && (!f || window.Game.Ridge.onIce(f))));
 
   function before() {
     prev.clear();
@@ -18,9 +18,9 @@ window.Game.Skates = (function () {
   }
 
   function after() {
-    const ice = onIce();
     prev.forEach((p, f) => {
       if (!isSkater(f) || f.hp <= 0) return;
+      const ice = onIce(f);
       const dx = f.x - p.x, dy = f.y - p.y;
       const free = (f.z || 0) < 3 && !f.ridingTarget && !(f.knockdownTimer > 0) && !(f.stunned > 0) &&
         Math.abs(f.kbVx || 0) < 0.3 && !squad.some(q => q.carrying === f) && Math.abs(dx) < 30 && !f.usingSpecial;

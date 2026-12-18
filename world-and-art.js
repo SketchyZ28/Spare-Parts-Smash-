@@ -434,14 +434,17 @@ function drawCyborg(c, time, scale = 1, isPreview = false) {
   const isFlashing = c.hitFlash > 0 || ((c.invulnTimer || 0) > 0 && Math.floor(time / 70) % 2 === 0);
   const inAir = zHeight > 2;
 
-  const moving = !c.downed && !(c.knockdownTimer > 0) && (Math.abs(c.vx || 0) > 0.15 || Math.abs(c.vy || 0) > 0.15);
+  const moving = !c.downed && !(c.knockdownTimer > 0) && !c.board && (Math.abs(c.vx || 0) > 0.15 || Math.abs(c.vy || 0) > 0.15);
+  // SKID: sliding on ice/oil with no grip - lean back, arms out, wobbling
+  const skid = (c._skidT || 0) > 0 && !isLegless && !inAir && !c.carrying && !(c.attackTimer > 0) ? 1 : 0;
+  const wob = Math.sin(time * 0.03 + (c.slot || 0));
   // stride follows real ground speed: slow steps when walking, long fast strides when running
   const gSpd = moving ? Math.hypot(c.vx || 0, c.vy || 0) : 0;
   const runAmt = Math.max(0, Math.min(1, (gSpd - 1.6) / 2.2));
   if (moving && !inAir) c._wp = ((c._wp || 0) + 0.07 + gSpd * 0.045) % (Math.PI * 200);
   const walkCycle = moving && !inAir && !c.crouching ? Math.sin(c._wp || 0) * (0.6 + 0.55 * runAmt) : 0;
   const idleBob = inAir || c.downed || c.crouching || isLegless ? 0 : (moving ? Math.abs(Math.cos(c._wp || 0)) * -(1.5 + 3.5 * runAmt) : Math.sin(time * 0.006) * 2.5);
-  const bodyLean = isLegless ? 1.15 : (c.stunned > 0 ? 0.42 : (c.crouching ? 0.28 : (c.attackTimer > 0 ? 0.25 : ((c.dashTimer || 0) > 0 ? 0.35 : (moving ? 0.03 + 0.17 * runAmt : 0)))));
+  const bodyLean = skid ? -0.24 + wob * 0.05 : c.board && !inAir ? 0.16 : isLegless ? 1.15 : (c.stunned > 0 ? 0.42 : (c.crouching ? 0.28 : (c.attackTimer > 0 ? 0.25 : ((c.dashTimer || 0) > 0 ? 0.35 : (moving ? 0.03 + 0.17 * runAmt : 0)))));
 
   const armorGrad = ctx.createLinearGradient(-15, -80, 15, -20);
   if (isFlashing) { armorGrad.addColorStop(0, '#ffffff'); armorGrad.addColorStop(1, '#ffffff'); }
@@ -474,7 +477,7 @@ function drawCyborg(c, time, scale = 1, isPreview = false) {
   window.__clampBolts = clamp && clamp.part === 'arm' ? Math.min(6, Math.floor((30 - clamp.t) / 4)) : 0;
 
   const crawlPull = isLegless && moving ? Math.sin(time * 0.022) * 0.9 : 0;
-  const backShoulder = isLegless ? (-1.2 + crawlPull) : (c.carrying ? -2.7 : -walkCycle * 0.55);
+  const backShoulder = skid ? -2.1 + wob * 0.5 : c.board ? -1.2 : isLegless ? (-1.2 + crawlPull) : (c.carrying ? -2.7 : -walkCycle * 0.55);
   const backElbow = isLegless ? -0.4 : (c.carrying ? -1.4 : (inAir ? -0.9 : -0.35 - Math.max(0, walkCycle) * 0.4));
   drawLimb(-6, -64 + idleBob, backShoulder, backElbow, -0.15, 13, 12, 8.5, armorGrad, neon, false, null, time);
 
@@ -642,7 +645,7 @@ function drawCyborg(c, time, scale = 1, isPreview = false) {
 
   if (c.armId !== 'ripped') {
     const isAtk = c.attackTimer > 0;
-    let shoulder = isLegless ? (-1.4 - crawlPull) : (walkCycle * 0.5 + 0.15);
+    let shoulder = skid ? -1.6 - wob * 0.5 : c.board ? -0.9 : isLegless ? (-1.4 - crawlPull) : (walkCycle * 0.5 + 0.15);
     let elbow = isLegless ? -0.35 : -0.45;
     let wrist = Math.sin(time * 0.008) * 0.18;
     if (c.carrying || c.carryingItem) { shoulder = -2.85; elbow = -0.35; wrist = 0; }

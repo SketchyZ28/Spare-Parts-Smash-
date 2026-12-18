@@ -16,7 +16,9 @@
     { rim: '#ffd740', lit: '#3a3446', dark: '#120e18', strata: '#5a5266', glow: '255,46,136', part: '#ff80ab', kind: 'road' },
     { rim: '#76ff03', lit: '#2a1f3a', dark: '#0b0612', strata: '#3f2f55', glow: '118,255,3', part: '#ccff90', kind: 'toxic' },
     { rim: '#e1f5fe', lit: '#81d4fa', dark: '#0d3b66', strata: '#b3e5fc', glow: '128,216,255', part: '#ffffff', kind: 'ice' },
-    { rim: '#ffc400', lit: '#455a64', dark: '#101418', strata: '#607d8b', glow: '255,145,0', part: '#ffab00', kind: 'factory' }
+    { rim: '#ffc400', lit: '#455a64', dark: '#101418', strata: '#607d8b', glow: '255,145,0', part: '#ffab00', kind: 'factory' },
+    { rim: '#ff4fd8', lit: '#4a3a5c', dark: '#1a1026', strata: '#6a4a7c', glow: '255,64,200', part: '#ff80ab', kind: 'city' },        // cortex core
+    { rim: '#e1f5fe', lit: '#90a4ae', dark: '#1c2430', strata: '#cfd8dc', glow: '200,220,240', part: '#ffffff', kind: 'ice' }          // whiteout ridge
   ];
   const parts = new Map(); // gap -> rising particles
 

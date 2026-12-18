@@ -17,7 +17,7 @@ window.Game.Cortex = (function () {
   const STAGE = 7;
   let TANK_X = 2560; const TANK_Y = 268;   // TANK_X is set to the middle of the level's final screen when the fight starts
   let st = fresh();
-  function fresh() { return { active: false, phase: 0, rings: [], bolts: [], shards: [], tankBroken: false, minionT: 360, ringT: 200, boltT: 300, intro: 0, victory: 0, talk: null, talkT: 0 }; }
+  function fresh() { return { active: false, phase: 0, rings: [], bolts: [], shards: [], tankBroken: false, minionT: 360, ringT: 200, boltT: 300, intro: 0, victory: 0, talk: null, talkT: 0, swarmT: 420, swarms: 0, pod: null, decoy: false }; }
 
   const S = () => (window.Game.Settings ? window.Game.Settings.get() : { enemyHp: 1, enemyDmg: 1, aggro: 1, enemySpeed: 1 });
   const hpMult = () => (0.55 + 0.15 * squad.length) * S().enemyHp;
@@ -83,8 +83,9 @@ window.Game.Cortex = (function () {
 
   function win(b) {
     b.cortexDying = 260; b.hp = 1; b.invulnTimer = 999;
-    st.victory = 1;
-    teamScore += 15000 * Math.max(1, Math.floor(wave / 8));
+    st.escape = 1;   // the "victory" banner waits until the real brain has fled
+    enemies.forEach(e => { if (e.cortexSwarm) { e.hp = 0; addSparks(e.x, e.y - (e.z || 0) - 20, '#ff4fd8', 10); } });
+    teamScore += 15000 * Math.max(1, Math.ceil(wave / window.Game.STAGE_ORDER.length));
     squad.forEach(p => { if (p.hp > 0) p.points = (p.points || 0) + 2500; });
     window.Game.Sound.overdrive();
     say('THE CORTEX: "IMPOSSIBLE... SCRAPPED... BY SCRAP..."', 220);
@@ -122,6 +123,15 @@ window.Game.Cortex = (function () {
     }
     const body = find('cortexBody');
     if (body) updateBody(body);
+    // drone swarms: once the guards are down, and through the body and spider phases
+    const spider = find('cortexSpider');
+    const swarmOK = !st.escape && ((st.phase === 1 && tank && !guards.length) || body || (spider && !spider.cortexDying));
+    if (swarmOK && --st.swarmT <= 0) {
+      st.swarmT = (st.phase === 3 ? 640 : 820) / aggro;
+      if (enemies.filter(e => e.cortexSwarm && e.hp > 0).length < 3) { spawnSwarm(); if (st.swarms === 1) say('THE CORTEX: "MY SWARM WILL PICK YOU APART!"', 180); }
+    }
+    // the escape pod
+    if (st.pod) { const p = st.pod; p.t++; if (p.t < 70) { p.vy = -0.45 + Math.sin(p.t * 0.2) * 0.3; p.x += Math.sin(p.t * 0.3) * 0.6; } else { p.vy -= 0.16; p.vx += 0.07; } p.x += p.vx; p.y += p.vy; if (p.t % 2 === 0) addSparks(p.x, p.y + 18, Math.random() < 0.5 ? '#ffd740' : '#ff6d00', 2); }
 
     st.rings.forEach(r => { r.r += 5.2; hitRing(r); }); st.rings = st.rings.filter(r => r.r < r.max);
     st.bolts.forEach(b => {
@@ -215,13 +225,26 @@ window.Game.Cortex = (function () {
       }
       return true;
     }
+    if (e.cortexSwarm) return swarmAI(e);
     if (e.cortexSpider) {
       if (e.hitFlash > 0) e.hitFlash--;
       if (e.cortexDying > 0) {
         e.cortexDying--; e.z = 0;
         if (e.cortexDying % 8 === 0) addSparks(e.x + (Math.random() - 0.5) * 40, e.y - 20, Math.random() < 0.5 ? '#ff4fd8' : '#76ff03', 8);
         if (e.cortexDying % 30 === 0) window.Game.Sound.hit();
-        if (e.cortexDying === 0) { e.hp = 0; addSparks(e.x, e.y - 20, '#ffd740', 60); window.Game.Sound.boom(); shakeTimer = 25; st.active = false; }
+        if (e.cortexDying === 140) { st.decoy = true; window.Game.Sound.laser(); say('...BZZT... DECOY UNIT 7... OFFLINE... BZZT...', 160); }
+        if (e.cortexDying === 0) {
+          // it was never the real one: the REAL brain blasts out of the floor and escapes
+          e.decoyDone = true; addSparks(e.x, e.y - 20, '#ffd740', 60); window.Game.Sound.boom(); shakeTimer = 25;
+          st.pod = { x: e.x, y: e.y - 30, vx: 0, vy: -0.5, t: 0 };
+          window.Game.Sound.overdrive();
+          say('THE REAL CORTEX: "HA! YOU SMASHED MY DECOY! COME FIND ME... AT THE CASTLE!"', 320);
+        }
+        return true;
+      }
+      if (e.decoyDone) {
+        if (st.pod && st.pod.t > 200) { st.victory = 1; st.pod = null; }
+        if (!st.pod && st.victory > 330) { e.hp = 0; st.active = false; }   // the stage clears once the banner has been seen
         return true;
       }
       e.legPh += 0.35;
@@ -246,6 +269,67 @@ window.Game.Cortex = (function () {
     }
     return false;
   }
+  // ---------------- DRONE SWARMS ----------------
+  // small fast drones that circle you up high, then DIVE-BOMB (that's when you can smack them from the ground)
+  function spawnSwarm() {
+    const n = 3 + Math.min(3, squad.length);
+    const fromLeft = Math.random() < 0.5;
+    for (let i = 0; i < n; i++) {
+      const d = createFighter({ isSquad: false, x: cameraX + (fromLeft ? -40 - i * 30 : canvas.width + 40 + i * 30), y: 280 + Math.random() * 190, headId: 'visor', armId: 'laserBlaster', torsoId: 'synth', legId: 'hover', neonColor: '#ff4fd8' });
+      Object.assign(d, { isDrone: true, cortexSwarm: true, z: 95 + Math.random() * 30, vz: 0, ang: (i / n) * Math.PI * 2, diveT: 90 + i * 40 + Math.random() * 60, shootT: 160 + Math.random() * 160, dive: 0, kbVx: 0 });
+      d.maxHp = d.hp = Math.round(20 * S().enemyHp);
+      enemies.push(d);
+    }
+    st.swarms++;
+    addPopup(cameraX + canvas.width / 2, 196, 'DRONE SWARM! SMACK THEM WHEN THEY DIVE!', '#ff4fd8');
+    window.Game.Sound.missileWarn();
+  }
+  function swarmAI(e) {
+    if (e.hitFlash > 0) e.hitFlash--;
+    if (e.stunned > 0) e.stunned--;
+    if (e.knockdownTimer > 0) { e.knockdownTimer--; e.z = Math.max(0, e.z - 4); e.x += e.kbVx || 0; e.kbVx = (e.kbVx || 0) * 0.85; if (e.z <= 0) e.dive = 0; return true; }
+    const tg = living().sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+    if (!tg) return true;
+    const sp = 3 * S().enemySpeed;
+    e.facing = tg.x < e.x ? -1 : 1;
+    if (e.dive > 0) {          // swooping down at the target
+      e.dive++;
+      e.x += Math.sign(e.tx - e.x) * Math.min(Math.abs(e.tx - e.x), sp * 1.6);
+      e.y += Math.sign(e.ty - e.y) * Math.min(Math.abs(e.ty - e.y), sp);
+      e.z += ((e.dive < 40 ? 14 : 100) - e.z) * 0.09;
+      if (e.dive === 40) living().forEach(p => { if (Math.hypot(p.x - e.x, (p.y - e.y) * 1.6) < 40 && (p.z || 0) < 50) damageFighter(p, 7, (Math.sign(p.x - e.x) || 1) * 12, '#ff4fd8', e); });
+      if (e.dive > 95) { e.dive = 0; e.diveT = (140 + Math.random() * 120) / S().aggro; }
+    } else {                   // circling overhead
+      e.ang += 0.025;
+      const wx = tg.x + Math.cos(e.ang) * 120, wy = tg.y + Math.sin(e.ang) * 40;
+      e.x += Math.sign(wx - e.x) * Math.min(Math.abs(wx - e.x), sp);
+      e.y += Math.sign(wy - e.y) * Math.min(Math.abs(wy - e.y), sp * 0.6);
+      e.z += (100 + Math.sin(e.ang * 3) * 14 - e.z) * 0.05;
+      if (--e.diveT <= 0) { e.dive = 1; e.tx = tg.x; e.ty = tg.y; addSparks(e.x, e.y - e.z - 20, '#ff4fd8', 6); }
+      if (--e.shootT <= 0) {
+        e.shootT = (200 + Math.random() * 140) / S().aggro;
+        const sy = e.y - e.z - 20, ty = tg.y - (tg.z || 0) - 42, frames = Math.max(10, Math.hypot(tg.x - e.x, ty - sy) / 6);
+        projectiles.push({ fromSquad: false, owner: e, kind: 'laser', isHigh: false, x: e.x, y: sy, vx: (tg.x - e.x) / frames, vy: (ty - sy) / frames, dmg: 4, color: '#ff4fd8', life: 100 });
+        window.Game.Sound.laser();
+      }
+    }
+    e.x = Math.max(cameraX + 20, Math.min(cameraX + canvas.width - 20, e.x)); e.y = Math.max(250, Math.min(490, e.y));
+    return true;
+  }
+  function drawSwarm(e, time) {
+    const sx = e.x - cameraX, z = e.z || 0, sy = e.y - z - 24;
+    ctx.save();
+    ctx.fillStyle = `rgba(0,0,0,${0.15 + Math.max(0, 0.3 - z / 400)})`; ctx.beginPath(); ctx.ellipse(sx, e.y, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+    if (e.dive > 0 && e.dive < 40) { ctx.strokeStyle = 'rgba(255,79,216,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.tx - cameraX, e.ty, 30, 9, 0, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.translate(sx, sy); ctx.rotate(e.dive > 0 && e.dive < 40 ? 0.5 * (e.facing || 1) : Math.sin(time * 0.01 + e.ang) * 0.1);
+    ctx.fillStyle = 'rgba(255,200,255,0.3)'; ctx.beginPath(); ctx.ellipse(0, -12, 20, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = e.hitFlash > 0 ? '#fff' : '#2a0a3d'; ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 13, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = Math.floor(time / 150) % 2 ? '#76ff03' : '#ccff90'; ctx.beginPath(); ctx.arc(5 * (e.facing || 1), 0, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#b0bec5'; ctx.lineWidth = 1.5; ctx.beginPath(); const a = time * 0.08; ctx.moveTo(-Math.cos(a) * 18, -12); ctx.lineTo(Math.cos(a) * 18, -12); ctx.stroke();
+    ctx.restore();
+  }
+
   function landHit(e) {
     shakeTimer = Math.max(shakeTimer, 8); window.Game.Sound.slam ? window.Game.Sound.slam() : window.Game.Sound.boom();
     addSparks(e.x, e.y, '#ff4fd8', 14);
@@ -388,7 +472,20 @@ window.Game.Cortex = (function () {
 
   function drawSpider(e, time) {
     const sx = e.x - cameraX, y = e.y, z = e.z || 0;
+    if (e.decoyDone) {   // what's left of the decoy: a smoking heap with a fake rubber brain
+      ctx.save(); ctx.translate(sx, y);
+      ctx.fillStyle = '#263238'; ctx.beginPath(); ctx.ellipse(0, -4, 40, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#78909c'; ctx.lineWidth = 3; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(-30 + k * 15, -6); ctx.lineTo(-36 + k * 17, -24 - (k % 2) * 8); ctx.stroke(); }
+      ctx.fillStyle = '#9e7a8e'; ctx.beginPath(); ctx.ellipse(6, -16, 16, 11, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd740'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillText('DECOY', 0, 14);
+      ctx.fillStyle = 'rgba(120,120,130,0.4)'; const p = (time * 0.0015) % 1; ctx.beginPath(); ctx.arc(-4 + p * 10, -30 - p * 70, 8 + p * 16, 0, Math.PI * 2); ctx.fill();
+      ctx.restore(); return;
+    }
     ctx.save();
+    if (st.decoy) {      // hologram glitch: it was never the real brain
+      if (Math.random() < 0.35) ctx.globalAlpha = 0.35 + Math.random() * 0.4;
+      ctx.translate((Math.random() - 0.5) * 8, 0);
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(sx, y, 34 * Math.max(0.5, 1 - z / 150), 9, 0, 0, Math.PI * 2); ctx.fill();
     ctx.translate(sx, y - z - 30);
     if (e.cortexDying > 0) ctx.rotate(Math.sin(time * 0.05) * 0.2);
@@ -466,6 +563,18 @@ window.Game.Cortex = (function () {
       ctx.fillStyle = 'rgba(200,250,255,0.7)'; ctx.beginPath(); ctx.moveTo(-5, -3); ctx.lineTo(6, 0); ctx.lineTo(-2, 5); ctx.closePath(); ctx.fill();
       ctx.restore();
     });
+    // the escape pod: the real brain in a glass bubble, rocketing up and away
+    if (st.pod) {
+      const p = st.pod, sx = p.x - cameraX;
+      ctx.save(); ctx.translate(sx, p.y); ctx.rotate(Math.min(0.5, p.vx * 0.06));
+      const len = 30 + Math.random() * 30, fg = ctx.createLinearGradient(0, 16, 0, 16 + len);
+      fg.addColorStop(0, '#fff'); fg.addColorStop(0.3, '#ffd740'); fg.addColorStop(1, 'rgba(255,23,68,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-9, 16); ctx.lineTo(9, 16); ctx.lineTo(0, 16 + len); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#37474f'; ctx.fillRect(-16, 6, 32, 12);
+      ctx.fillStyle = 'rgba(190,240,255,0.35)'; ctx.strokeStyle = '#e0f7ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 18, Math.PI, 0); ctx.lineTo(18, 8); ctx.lineTo(-18, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      glassBrain(12, time); eye(6, 0, 3.5, 1);
+      ctx.restore();
+    }
     // villain speech banner
     if (st.talkT > 0 && st.talk) {
       ctx.save(); ctx.globalAlpha = Math.min(1, st.talkT / 20);
@@ -477,7 +586,7 @@ window.Game.Cortex = (function () {
       ctx.restore();
     }
     // phase objectives
-    if (st.active && st.victory === 0) {
+    if (st.active && st.victory === 0 && !st.escape) {
       const guards = enemies.filter(g => g.cortexGuard && g.hp > 0).length;
       const goal = st.phase === 1 ? (guards ? `SMASH THE SHIELD GUARDS (${guards} LEFT)` : 'CRACK THE TANK!') : st.phase === 2 ? 'HIT IT HARD TO RIP YOUR PARTS BACK!' : 'SQUASH THE SPIDER BRAIN!';
       ctx.fillStyle = Math.floor(time / 400) % 2 ? '#ffd740' : '#ff4fd8'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
@@ -489,11 +598,11 @@ window.Game.Cortex = (function () {
       ctx.save(); ctx.textAlign = 'center';
       ctx.fillStyle = `rgba(5,3,13,${Math.min(0.7, st.victory / 60)})`; ctx.fillRect(0, 150, canvas.width, 150);
       ctx.fillStyle = Math.floor(time / 150) % 2 ? '#ffd740' : '#ff4fd8'; ctx.font = 'bold 44px monospace';
-      ctx.fillText('THE CORTEX IS SCRAPPED!', canvas.width / 2, 215);
-      ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 18px monospace';
-      ctx.fillText('THE PLANET IS FREE  //  +15000 TEAM  //  +2500 EACH', canvas.width / 2, 250);
-      ctx.fillStyle = '#b39ddb'; ctx.font = 'bold 13px monospace';
-      ctx.fillText('...BUT THE ROBOTS KEEP COMING. NEXT LOOP: HARDER!', canvas.width / 2, 280);
+      ctx.fillText('DECOY SCRAPPED!', canvas.width / 2, 210);
+      ctx.fillStyle = '#00e5ff'; ctx.font = 'bold 17px monospace';
+      ctx.fillText('THE REAL CORTEX ESCAPED TO HIS CASTLE  //  +15000 TEAM  //  +2500 EACH', canvas.width / 2, 246);
+      ctx.fillStyle = '#b39ddb'; ctx.font = 'italic bold 20px monospace';
+      ctx.fillText('TO BE CONTINUED...', canvas.width / 2, 282);
       ctx.restore();
       if (st.victory > 420) st.victory = 0;
     }
@@ -564,11 +673,12 @@ window.Game.Cortex = (function () {
   // custom AIs (tank, guards, spider) ride on the drone hook
   const Fl = window.Game.Flight;
   const baseDroneUpd = Fl.updateDrone, baseDroneDraw = Fl.drawDrone;
-  Fl.updateDrone = function (e) { if (e.cortexTank || e.cortexGuard || e.cortexSpider) return droneAI(e); return baseDroneUpd(e); };
+  Fl.updateDrone = function (e) { if (e.cortexTank || e.cortexGuard || e.cortexSpider || e.cortexSwarm) return droneAI(e); return baseDroneUpd(e); };
   Fl.drawDrone = function (e, t) {
     if (e.cortexTank) return drawTank(e, t);
     if (e.cortexGuard) return drawGuard(e, t);
     if (e.cortexSpider) return drawSpider(e, t);
+    if (e.cortexSwarm) return drawSwarm(e, t);
     return baseDroneDraw(e, t);
   };
 
@@ -576,7 +686,7 @@ window.Game.Cortex = (function () {
   const baseDamage = damageFighter;
   // eslint-disable-next-line no-func-assign
   damageFighter = function (target, dmg, knockX, sparkColor, attacker = null) {
-    if (target && target.cortexDying) return;
+    if (target && (target.cortexDying || target.decoyDone)) return;
     if (target && target.cortexTank && enemies.some(g => g.cortexGuard && g.hp > 0)) {
       if ((target._shieldMsg || 0) < performance.now()) { target._shieldMsg = performance.now() + 1200; addPopup(target.x, target.y - 240, 'SHIELDED! SMASH THE GUARDS FIRST!', '#00e676'); }
       addSparks(target.x + (Math.random() - 0.5) * 60, target.y - 120, '#00e676', 6);
@@ -610,8 +720,8 @@ window.Game.Cortex = (function () {
   // ---------------- "FIGHT THE CORTEX" quick start ----------------
   function quickStart() {
     window.Game.deploySquad(false);
-    wave = 8;
-    setupLevel(8);
+    wave = window.Game.STAGE_ORDER.indexOf(STAGE) + 1;
+    setupLevel(wave);
     enemies = [];
     zoneIndex = LAST_ZONE; zoneLockX = levelWidth; cameraX = levelWidth - 960;
     squad.forEach((p, i) => { p.x = cameraX + 280 + (i % 2) * 70; p.y = 300 + i * 45; });

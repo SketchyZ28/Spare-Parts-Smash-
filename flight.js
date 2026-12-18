@@ -15,19 +15,26 @@ window.Game.Flight = (function () {
 
   const PALETTES = [ // sky per destination stage
     ['#0b0221', '#5a0f63', '#ff3d7f'], ['#140602', '#6b2408', '#ff8a3d'], ['#02010d', '#1a1150', '#4527a0'],
-    ['#05011a', '#3a0a5c', '#ff2e88'], ['#05010a', '#1f3a1a', '#76ff03'], ['#02040f', '#0d3b66', '#80d8ff'], ['#0b0b0f', '#3e1a00', '#ff6f00']
+    ['#05011a', '#3a0a5c', '#ff2e88'], ['#05010a', '#1f3a1a', '#76ff03'], ['#02040f', '#0d3b66', '#80d8ff'], ['#0b0b0f', '#3e1a00', '#ff6f00'],
+    ['#07020f', '#2a0a3d', '#ff4fd8'], ['#141b26', '#3d4f63', '#b0c4d8']
   ];
+  const stageOf = nw => (window.Game.stageForWave ? window.Game.stageForWave(nw) : (nw - 1) % PALETTES.length);
+  // the trip off the Whiteout Ridge is a snowboard run, not a flight
+  const boardTrip = nw => !!nw && window.Game.stageForWave && window.Game.stageForWave(nw) === 7 && window.Game.stageForWave(nw - 1) === 8;
+  const boardNow = () => boardTrip(fl.prep ? fl.prep.nextWave : (fl.active ? fl.nextWave : 0));
 
   // ---------------- JETPACK ----------------
   function give(p, frames) {
     p.jetpack = true;
+    p.board = isFinite(frames) ? false : boardNow();   // trip gear: a snowboard off the ridge
     p.jetTimer = frames;           // Infinity during the level flight
     p.jetFuel = 100;
   }
-  function take(p) { p.jetpack = false; p.jetOn = false; p.jetTimer = 0; }
+  function take(p) { p.jetpack = false; p.board = false; p.jetOn = false; p.jetTimer = 0; }
 
   // called every frame for each squad fighter, before their height physics
   function thrust(p, inp) {
+    if (p.board) { p.jetOn = false; return; }   // boards don't fly: JUMP is a normal jump (an ollie)
     const boots = !p.jetpack && p.legId === 'jetBoots';
     if (!p.jetpack && !boots) { p.jetOn = false; return; }
     if (p.jetFuel === undefined) p.jetFuel = 100;
@@ -73,6 +80,7 @@ window.Game.Flight = (function () {
       ctx.fillStyle = f.jetFuel > 30 ? '#ff9100' : '#ff1744'; ctx.fillRect(x, y, w * f.jetFuel / 100, 3);
     }
     if (!f.jetpack || f.hp <= 0) return;
+    if (f.board) return drawBoard(f, time);
     const s = f.isBoss ? 1.55 : 1;
     const crawl = f.legId === 'ripped' ? 28 : 0;
     const sx = f.x - cameraX - (f.facing || 1) * 13 * s;
@@ -102,6 +110,26 @@ window.Game.Flight = (function () {
       ctx.fillStyle = f.jetFuel > 30 ? '#ff9100' : '#ff1744'; ctx.fillRect(x, y, w * f.jetFuel / 100, 4);
       ctx.fillStyle = '#ffd740'; ctx.fillRect(x, y + 5, w * Math.min(1, f.jetTimer / 600), 2);
     }
+  }
+
+  // ---------------- SNOWBOARD ----------------
+  const BOARD_COLS = ['#00e5ff', '#ff4081', '#76ff03', '#ffd740'];
+  function boardShape(len, col, edge) {
+    ctx.fillStyle = col; ctx.strokeStyle = edge; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-len / 2 + 6, -4); ctx.lineTo(len / 2 - 6, -4); ctx.quadraticCurveTo(len / 2 + 4, -4, len / 2 + 2, -10);
+    ctx.lineTo(len / 2 - 2, 3); ctx.lineTo(-len / 2 + 2, 3); ctx.lineTo(-len / 2 - 2, -10); ctx.quadraticCurveTo(-len / 2 - 4, -4, -len / 2 + 6, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(-len / 4, -2, len / 2, 2);
+  }
+  function drawBoard(f, time) {
+    const crawl = f.legId === 'ripped' ? 2 : 0;
+    const sx = f.x - cameraX, sy = f.y - (f.z || 0) + 3 + crawl, air = (f.z || 0) > 2;
+    ctx.save(); ctx.translate(sx, sy);
+    ctx.scale(f.facing || 1, 1);
+    ctx.rotate(air ? Math.max(-0.5, Math.min(0.5, -(f.vz || 0) * 0.04)) : Math.sin(time * 0.01 + (f.slot || 0)) * 0.04);
+    boardShape(66, BOARD_COLS[(f.slot || 0) % 4], f.neonColor || '#fff');
+    ctx.restore();
+    // powder spray off the tail while riding
+    if (!air && fl.active && Math.random() < 0.5) addSparks(f.x - (f.facing || 1) * 30, f.y - 2, '#ffffff', 1);
   }
 
   // ---------------- STAGE CLEAR: JETPACK RACK ----------------
@@ -165,7 +193,7 @@ window.Game.Flight = (function () {
       }
     });
     if (!P.launch && P.t > AUTO_LAUNCH) who.forEach(p => { if (!p.jetpack) { give(p, Infinity); const r = P.racks.find(r => !r.taken); if (r) r.taken = p; } });
-    if (!P.launch && who.length && who.every(p => p.jetpack)) { P.launch = 1; addPopup(cameraX + canvas.width / 2, 230, 'EVERYONE READY — LIFT OFF!', '#ff9100'); window.Game.Sound.jet && window.Game.Sound.jet(); }
+    if (!P.launch && who.length && who.every(p => p.jetpack)) { P.launch = 1; addPopup(cameraX + canvas.width / 2, 230, boardNow() ? 'EVERYONE READY — DROP IN!' : 'EVERYONE READY — LIFT OFF!', '#ff9100'); window.Game.Sound.jet && window.Game.Sound.jet(); }
     if (P.launch && ++P.launch > 60) { fl.prep = null; wave = P.nextWave; start(P.nextWave); }
   }
   function drawPrep(time) {
@@ -181,6 +209,12 @@ window.Game.Flight = (function () {
       ctx.fillStyle = '#37474f'; ctx.fillRect(sx - 3, sy - 58, 6, 58); ctx.fillRect(sx - 14, sy - 60, 28, 5);
       if (r.taken) return;
       const bob = Math.sin(time * 0.005 + i) * 3;
+      if (boardNow()) {   // a snowboard stood up on its stand
+        ctx.save(); ctx.translate(sx, sy - 60 + bob); ctx.rotate(-Math.PI / 2 + 0.12); boardShape(70, BOARD_COLS[i % 4], '#ffffff'); ctx.restore();
+        const ay2 = sy - 112 + Math.abs(Math.sin(time * 0.006 + i)) * -8;
+        ctx.fillStyle = '#ffd740'; ctx.beginPath(); ctx.moveTo(sx - 9, ay2); ctx.lineTo(sx + 9, ay2); ctx.lineTo(sx, ay2 + 11); ctx.closePath(); ctx.fill();
+        return;
+      }
       ctx.save(); ctx.translate(sx, sy - 86 + bob);
       ctx.fillStyle = '#546e7a'; ctx.strokeStyle = '#ff9100'; ctx.lineWidth = 1.5;
       ctx.fillRect(-12, 0, 11, 30); ctx.strokeRect(-12, 0, 11, 30); ctx.fillRect(1, 0, 11, 30); ctx.strokeRect(1, 0, 11, 30);
@@ -206,7 +240,8 @@ window.Game.Flight = (function () {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const who = remaining(), have = who.filter(p => p.jetpack).length;
     ctx.font = 'bold 14px monospace'; ctx.fillStyle = '#ffd740';
-    const msg = P.launch ? 'LIFT OFF!' : (Math.floor(time / 400) % 2 ? 'GRAB A JETPACK TO FLY TO THE NEXT STAGE!' : `JETPACKS: ${have} / ${who.length}`);
+    const bd = boardNow();
+    const msg = P.launch ? (bd ? 'DROP IN!' : 'LIFT OFF!') : (Math.floor(time / 400) % 2 ? (bd ? 'GRAB A SNOWBOARD TO RIDE DOWN THE MOUNTAIN!' : 'GRAB A JETPACK TO FLY TO THE NEXT STAGE!') : `${bd ? 'SNOWBOARDS' : 'JETPACKS'}: ${have} / ${who.length}`);
     ctx.fillText(msg, w / 2, 178);
     if (!P.launch && P.t > AUTO_LAUNCH - 300) { ctx.fillStyle = '#ff9100'; ctx.fillText(`AUTO LAUNCH IN ${Math.ceil((AUTO_LAUNCH - P.t) / 60)}`, w / 2, 206); }
     ctx.restore();
@@ -233,8 +268,9 @@ window.Game.Flight = (function () {
       p.carrying = null; p.carryingItem = null;
       if (p.ridingTarget) { p.ridingTarget.headRider = null; p.ridingTarget = null; }
       give(p, Infinity);
-      p.x = cameraX + 160 + (i % 2) * 70; p.y = 290 + i * 50; p.z = 130; p.vz = 3;
+      p.x = cameraX + 160 + (i % 2) * 70; p.y = 290 + i * 50; p.z = p.board ? 40 : 130; p.vz = 3;
     });
+    if (boardTrip(nextWave)) { fl.spawnT = 1e9; fl.pickups = []; if (window.Game.Sound) window.Game.Sound.startMusic(8); return; }   // journey.js lays out the slope
     // loot: arcs of scrap coins + a few goodies
     for (let x = cameraX + 900; x < cameraX + LENGTH; x += 260) {
       const lane = 280 + Math.random() * 190, base = 70 + Math.random() * 120;
@@ -365,7 +401,7 @@ window.Game.Flight = (function () {
 
   // ---------------- flight scenery ----------------
   function flightBg(t) {
-    const pal = PALETTES[(fl.nextWave - 1) % PALETTES.length];
+    const pal = PALETTES[stageOf(fl.nextWave)] || PALETTES[0];
     const g = ctx.createLinearGradient(0, 0, 0, 520);
     g.addColorStop(0, pal[0]); g.addColorStop(0.55, pal[1]); g.addColorStop(1, pal[2]);
     ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 520);
@@ -419,12 +455,12 @@ window.Game.Flight = (function () {
     ctx.fillStyle = '#ff9100'; ctx.fillRect(x, y, w * prog, 6);
     ctx.strokeStyle = '#ffd740'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, 6);
     ctx.fillStyle = '#ffd740'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
-    const next = window.Game.STAGE_NAMES[(fl.nextWave - 1) % window.Game.STAGE_NAMES.length];
-    ctx.fillText(`JETPACK FLIGHT → ${next}   (HOLD JUMP TO FLY)`, canvas.width / 2, y - 4);
+    const next = window.Game.STAGE_NAMES[stageOf(fl.nextWave)];
+    ctx.fillText(boardTrip(fl.nextWave) ? `SNOWBOARD → ${next}   (JUMP = OLLIE · UP/DOWN = CARVE)` : `JETPACK FLIGHT → ${next}   (HOLD JUMP TO FLY)`, canvas.width / 2, y - 4);
     ctx.fillStyle = '#fff'; ctx.fillRect(x + w * prog - 3, y - 3, 6, 12);
   }
 
   window.Game.Scenery.register(99, flightBg, flightFg);
 
-  return { start, prepare, rackFor, give, take, thrust, drawJetpack, updateDrone, drawDrone, update, flightBg, flightFg, LENGTH, SPEED, PALETTES, get active() { return fl.active; }, get preparing() { return !!fl.prep; }, state: fl };
+  return { boardTrip, stageOf, start, prepare, rackFor, give, take, thrust, drawJetpack, updateDrone, drawDrone, update, flightBg, flightFg, LENGTH, SPEED, PALETTES, get active() { return fl.active; }, get preparing() { return !!fl.prep; }, state: fl };
 })();

@@ -31,7 +31,9 @@ window.Game.Props = (function () {
     ['cone', 'barrier', 'cone', 'newsbox', 'barrier', 'cone', 'vending', 'cone', 'barrier'],          // neon highway
     ['arcade', 'crtstack', 'arcade', 'arcade', 'crtstack', 'arcade', 'crate', 'crtstack', 'arcade'],   // arcade graveyard
     ['iceblock', 'crate', 'iceblock', 'server', 'iceblock', 'drum', 'iceblock', 'crate', 'iceblock'],  // ice moon base
-    ['crate', 'drum', 'toolcart', 'crate', 'server', 'drum', 'crate', 'toolcart', 'drum']               // robot factory
+    ['crate', 'drum', 'toolcart', 'crate', 'server', 'drum', 'crate', 'toolcart', 'drum'],              // robot factory
+    ['crate', 'drum', 'toolcart', 'crate', 'server', 'drum', 'crate', 'toolcart', 'drum'],              // cortex core (uses the factory set)
+    ['iceblock', 'crate', 'iceblock', 'drum', 'iceblock', 'crate', 'iceblock', 'drum', 'iceblock']     // whiteout ridge
   ];
 
   function blocked(x, y) {
