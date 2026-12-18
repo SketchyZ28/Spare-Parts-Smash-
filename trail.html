@@ -105,14 +105,15 @@ function createSim(track) {
   }
 
   // per-substep units (2 substeps per 60Hz frame)
-  const SUB = 2, G = 0.105, MAXV = 5.4, ACC = 0.27, WB = 70;
+  const SUB = 2, G = 0.112, MAXV = 5.8, ACC = 0.33, WB = 70;
+  const THR = +(globalThis.__THR ?? 0.0004), POP = +(globalThis.__POP ?? 0.004);
   const HEAD = { x: -2, y: -50 };   // the rider's weight sits low, over the pegs (the head itself is checked separately)
   const S = {
     T, segs, groundY, closest,
     p: [], kid: false, crashed: 0, crashWhy: '', airF: 0, flipAcc: 0, lastAng: 0, airMax: 0,
     t: 0, started: false, finished: false, faults: 0, flips: 0, bestAir: 0, cpIdx: 0,
     contact: [false, false], normals: [null, null], spin: [0, 0], spinV: [0, 0], wind: 0, inWind: false,
-    events: [], speed: 0, gas: 0, lean: 0, body: 0, onSurf: ['dirt', 'dirt']
+    events: [], speed: 0, gas: 0, lean: 0, body: 0, pop: 0, onSurf: ['dirt', 'dirt']
   };
   function place(x) {
     const yR = groundY(x - WB / 2), yF = groundY(x + WB / 2);
@@ -168,12 +169,12 @@ function createSim(track) {
         const sl = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60);
         if (isFinite(sl)) {
           let err = sl - angle(); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
-          const e = Math.abs(err) < 0.12 ? 0 : err - Math.sign(err) * 0.12;
-          body = lean + Math.max(-0.7, Math.min(0.7, e * 1.8)) * (1 - Math.abs(lean));
+          const e = Math.abs(err) < 0.2 ? 0 : err - Math.sign(err) * 0.2;
+          body = lean + Math.max(-0.3, Math.min(0.3, e * 1.2)) * (1 - Math.abs(lean));   // a subtle helper: holding the front down is your job
         }
       }
       S.body += (body - S.body) * 0.12;
-      if (Math.abs(body) > 0.05) { target = body * (air ? 0.042 : 0.03); gain = air ? 0.07 : 0.045; }
+      if (Math.abs(body) > 0.05) { target = body * (air ? 0.038 : 0.016); gain = air ? 0.045 : 0.026; }
       else if (S.kid && alive) {
         // kid mode: gently line the bike up with the ground below
         const gx = md.x, sl = Math.atan2(groundY(gx + 30) - groundY(gx - 30), 60);
@@ -181,10 +182,18 @@ function createSim(track) {
         let err = want - angle(); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
         target = Math.max(-0.03, Math.min(0.03, err * 0.06)); gain = air ? 0.06 : 0.02;
       }
-      if (!air && gas && S.contact[0]) { target = (target ?? w) - 0.003 * gas; gain = Math.max(gain, 0.03); }   // throttle lifts the front a touch
-      if (S.kid && alive && !air) { const a = angle(), gs = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60); if (Math.abs(a - gs) > 0.9) { target = (gs - a) * 0.05; gain = 0.2; } }
-      if (target !== null) {
-        const dw = (target - w) * gain;
+      let dw = target !== null ? (target - w) * gain : 0;
+      // throttle torque lifts the front end (gravity pulls it back down); a fresh stab of gas pops it; leaning back adds to it
+      if (alive && gas && S.contact[0]) {
+        const sl = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60), up = isFinite(sl) ? sl - angle() : 0;
+        const fade = Math.max(0, Math.min(1, 1 - up / 0.95));   // past the balance point the throttle stops lifting it further
+        dw -= (THR * gas + POP * S.pop) * (lean < -0.05 ? 1 - lean * 0.3 : 1) * fade;
+      }
+      S.pop *= 0.92;
+      // a heavy bike: rotation settles on its own unless you're steering it
+      if (Math.abs(lean) < 0.05) dw -= w * (air ? 0.006 : 0.03);
+      if (S.kid && alive && !air) { const a = angle(), gs = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60); if (Math.abs(a - gs) > 0.9) dw = ((gs - a) * 0.05 - w) * 0.2; }
+      if (dw) {
         for (const q of S.p) { const rx = q.x - cx, ry = q.y - cy; q.px -= -ry * dw; q.py -= rx * dw; }
       }
     }
@@ -230,6 +239,7 @@ function createSim(track) {
 
   function step(inp) {
     S.events.length = 0;
+    if (inp.gas > 0.5 && S.gas <= 0.5 && S.contact[0]) S.pop = Math.max(0.6, 1 - S.speed / 14);
     S.gas = inp.gas; S.lean = inp.lean;
     if (!S.started && (inp.gas || Math.abs(inp.lean) > 0.3)) S.started = true;
     if (S.started && !S.finished) S.t++;
@@ -383,7 +393,7 @@ function showTitle() {
       <tr><td>CHECKPOINT</td><td>X / Y · R</td></tr>
       <tr><td>KID MODE</td><td>− / Select · K</td></tr>
     </table>
-    Lean back on climbs and jumps, lean forward to land on both wheels.<br>Watch the wind on the second waterfall!
+    Gas lifts the front wheel: lean forward to keep it down, lean back to pop it up.<br>Land on both wheels, and feather the gas on the hills.<br>Watch the wind on the second waterfall!
     <div id="padStat" style="font-size:11px;color:#8a8fa8;margin-top:6px">🎮 Controller: press any button to connect it</div>
     <div style="margin-top:12px"><button id="go">RIDE!</button><button class="alt" id="kid">KID MODE: ${sim.kid ? 'ON' : 'OFF'}</button></div>
     <div class="note">${best ? `BEST: ${fmt(best.t)} · ${best.f} FAULTS` : 'Kid mode keeps the bike from flipping over.'}</div>`;
