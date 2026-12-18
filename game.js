@@ -218,6 +218,10 @@ function spawnZoneEnemies(zIdx) {
   const isBossZone = (zIdx === LAST_ZONE) && (wave % 3 === 0);
   const spawnBaseX = zIdx * 960 + 780;
 
+  if (isBossZone && window.Game.mode === 'arena' && window.Game.Trail && window.Game.Trail.isChaseLevel && window.Game.Trail.isChaseLevel(wave)) {
+    window.Game.Trail.startChase();   // ICE MOON BASE: the boss fight is a dirtbike chase (trail.js)
+    return;
+  }
   if (isBossZone) {
     const bosses = new Array(
       { bossName: 'MEGA BUNKER-BOT', headId: 'cube', armId: 'saw', torsoId: 'bunker', neonColor: '#00e676' },

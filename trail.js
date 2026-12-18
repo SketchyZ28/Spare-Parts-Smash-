@@ -16,7 +16,7 @@ window.Game.Trail = (function () {
 
   // ================= PHYSICS (same as the preview) =================
   // ================= TRACK =================
-  function buildTrack() {
+  function buildTrack(kind) {
     const pts = [[-600, 0], [0, 0]], surf = ['road'], extra = [];
     const M = { checkpoints: [], gaps: [], wind: [], bridges: [], finish: 0, drop: null, start: 120, gears: [], secret: null };
     let x = 0, y = 0;
@@ -34,6 +34,38 @@ window.Game.Trail = (function () {
       x += w; y += landDy;
     };
     const cp = () => M.checkpoints.push({ x: x - 40, y });
+
+    if (kind === 'moon') {
+      // ICE MOON BASE boss chase: low gravity, ice crevasses, a canyon in the middle, a crater wall at the end
+      M.grav = 0.7; M.finish = Infinity;
+      surf[0] = 'base';
+      flat(620, 'base');
+      cp();
+      hills(700, 30, 2, 'moon');
+      flat(220, 'moon'); ramp(160, -42, 'moon'); gap(185, 280, 50, false); slope(300, 90, 'moon'); flat(140, 'moon');
+      cp();
+      hills(520, 22, 3, 'moon');
+      slope(380, -160, 'moon'); flat(260, 'moon');
+      ramp(170, -48, 'moon'); gap(205, 320, 70, false); slope(320, 120, 'moon'); flat(220, 'moon');
+      cp();
+      hills(620, 34, 1.5, 'moon'); flat(260, 'moon');
+      // THE CANYON: phase 1 ends here
+      ramp(230, -72, 'moon');
+      M.canyon = { x1: x, x2: x + 380 };
+      gap(380, 560, 90, false);
+      slope(400, 150, 'moon'); flat(220, 'moon');
+      cp();
+      hills(700, 30, 2, 'moon');
+      flat(220, 'moon'); ramp(150, -42, 'moon'); gap(185, 280, 50, false); slope(300, 100, 'moon'); flat(160, 'moon');
+      cp();
+      hills(600, 26, 2.5, 'moon'); slope(300, -120, 'moon'); flat(220, 'moon'); slope(320, 140, 'moon');
+      cp();
+      flat(1100, 'moon');
+      M.wall = x;
+      slope(260, -440, 'moon'); flat(500, 'moon');
+      M.end = x;
+      return { pts, surf, M, extra };
+    }
 
     // highway off-ramp
     flat(520, 'road'); slope(220, 40, 'road');
@@ -291,7 +323,7 @@ window.Game.Trail = (function () {
       if (S.crashed) { S.crashed++; if (S.crashed > 80) respawn(); }
       return S;
     }
-    S.place = place; S.step = step; S.angle = angle; S.mid = mid; S.respawn = respawn;
+    S.crash = crash; S.place = place; S.step = step; S.angle = angle; S.mid = mid; S.respawn = respawn;
     S.restart = () => { S.t = 0; S.started = false; S.finished = false; S.faults = 0; S.flips = 0; S.bestAir = 0; S.cpIdx = 0; place(T.M.start); };
     place(T.M.start);
     return S;
@@ -300,7 +332,10 @@ window.Game.Trail = (function () {
   // ---------------- shared state ----------------
   const W = 960, H = 520; const SC = 0.86;
   const cam = { x: 0, y: -200 };
-  const track = buildTrack(), M = track.M, world = createSim(track);
+  const TRACKS = { coastal: buildTrack('coastal'), moon: buildTrack('moon') };
+  const WORLDS = { coastal: createSim(TRACKS.coastal), moon: createSim(TRACKS.moon) };
+  let kind = 'coastal', track = TRACKS.coastal, M = track.M, world = WORLDS.coastal;
+  function useTrack(k) { kind = k; track = TRACKS[k]; M = track.M; world = WORLDS[k]; buildTerrainPath(); }
   let parts = [], popups = [];
   let riders = [], active = false, T = 0, nextWave = 0, phase = 'ride', firstFinishT = 0, resultsT = 0, order = [];
   const leadCp = () => riders.reduce((a, r) => Math.max(a, r.sim.cpIdx), 0);
@@ -720,6 +755,339 @@ window.Game.Trail = (function () {
     }
   }
 
+
+  // =========================================================
+  // ICE MOON BOSS CHASE: COLOSSUS OVERLORD
+  //   phase 1 RUN   - it stomps after the squad lobbing flaming scrap; get across the canyon
+  //   the LEAP      - it rockets over everyone and lands ahead, smoking
+  //   phase 2 CHASE - it flees dropping mines; slam its back thrusters or land on its head
+  // =========================================================
+  let boss = null;
+  const BOSS_NAME = 'COLOSSUS OVERLORD';
+  function bossGround(x) {
+    for (const g of M.gaps) if (x > g.x1 - 10 && x < g.x2 + 10) return g.top + (g.land - g.top) * Math.max(0, Math.min(1, (x - g.x1) / (g.x2 - g.x1)));
+    const y = world.groundY(x);
+    return isFinite(y) ? y : 0;
+  }
+  function newBoss() {
+    return { x: M.start - 700, y: 0, vx: 0, vy: 0, z: 0, phase: 'intro', hp: 4 + riders.length, maxHp: 4 + riders.length, t: 0, atk: 90, mineT: 60, bombs: [], mines: [], flash: 0, hitCD: 0, stepPh: 0, face: 1, leap: null, smoke: 0, deathT: 0, parts: [] };
+  }
+  const ridersAlive = () => riders.filter(r => !r.sim.crashed);
+  function knock(r, why, spawnX) {
+    if (r.sim.crashed) return;
+    r.sim.crash(why);
+    spawnDebris(r, why);
+    r.spawnAt = spawnX;
+    const lines = { caught: ['STOMPED!', 'SQUASHED FLAT!', 'CAUGHT!'], blast: ['KABOOM!', 'SCRAP ATTACK!'], mine: ['MINE!', 'BOOM!'], swat: ['SWATTED!', 'GET BEHIND IT!'] }[why] || ['CRASH!'];
+    pop(`${r.p.label}: ${lines[Math.floor(Math.random() * lines.length)]}`, '#ff5252', 80, 0.85);
+    if (window.Game.Sound && window.Game.Sound.boom) window.Game.Sound.boom();
+  }
+  function blast(x, y, big) {
+    for (let k = 0; k < (big ? 40 : 22); k++) parts.push({ x, y, vx: (Math.random() - 0.5) * (big ? 12 : 8), vy: -Math.random() * (big ? 9 : 6), life: 40, max: 40, col: ['#ffd740', '#ff6d00', '#ff3d00', '#fff'][k % 4], sz: big ? 5 : 3.5, g: 0.18 });
+    for (let k = 0; k < 8; k++) parts.push({ x: x + (Math.random() - 0.5) * 40, y: y - 10, vx: (Math.random() - 0.5) * 1.5, vy: -0.6 - Math.random(), life: 70, max: 70, col: 'rgba(120,130,150,0.55)', sz: 10, g: -0.005 });
+    if (window.Game.Sound && window.Game.Sound.boom) window.Game.Sound.boom();
+    if (typeof shakeTimer !== 'undefined') shakeTimer = Math.max(shakeTimer, big ? 22 : 10);
+  }
+
+  function updateBoss() {
+    const B = boss; if (!B) return;
+    B.t++; if (B.flash > 0) B.flash--; if (B.hitCD > 0) B.hitCD--;
+    const live = ridersAlive(), all = riders.map(r => r.sim.mid());
+    const lastX = (live.length ? live : riders).reduce((a, r) => Math.min(a, r.sim.mid().x), Infinity);
+    const leadX = riders.reduce((a, r) => Math.max(a, r.sim.mid().x), -Infinity);
+    if (B.phase === 'intro') {
+      B.vx = 6; B.x += B.vx;
+      if (B.x > M.start - 420) { B.vx = 0; B.x = M.start - 420; }
+      if (B.t === 40) { pop(`${BOSS_NAME} IS AFTER YOU!`, '#ff4081', 110, 1.1); if (window.Game.Sound && window.Game.Sound.bossAlarm) window.Game.Sound.bossAlarm(); }
+      if (B.t > 150) { B.phase = 'run'; pop('RIDE! GET TO THE CANYON!', '#ffd740', 90, 1); }
+    } else if (B.phase === 'run') {
+      B.vx = Math.max(4.5, Math.min(11.5, 5.4 + (lastX - B.x - 330) * 0.015));
+      B.x += B.vx;
+      // anyone it reaches gets stomped (and dropped back in ahead of it)
+      riders.forEach(r => { if (!r.sim.crashed && !r.place && r.sim.mid().x < B.x + 120) knock(r, 'caught', B.x + 560); });
+      // lob flaming scrap at whoever is ahead (the red ring shows where it lands)
+      if (--B.atk <= 0 && live.length) {
+        B.atk = 120 + Math.floor(Math.random() * 60);
+        const tgt = live[Math.floor(Math.random() * live.length)], m = tgt.sim.mid();
+        const X = m.x + Math.min(12, tgt.sim.speed) * 50 + (Math.random() - 0.5) * 60, Y = bossGround(X), sx = B.x + 70, sy = B.y - 215, n = 55, g = 0.35;
+        B.bombs.push({ x: sx, y: sy, vx: (X - sx) / n, vy: (Y - sy - 0.5 * g * n * n) / n, g, t: 0, n, X, Y });
+        B.throwT = 18;
+      }
+      // reach the canyon and it leaps right over the squad
+      if (B.x > M.canyon.x1 - 520 || (lastX > M.canyon.x2 + 200 && B.x > M.canyon.x1 - 1100)) {
+        const land = Math.max(leadX + 700, M.canyon.x2 + 700);
+        B.leap = { x0: B.x, y0: B.y, x1: land, t: 0, n: 110 };
+        B.phase = 'leap'; B.bombs = [];
+        pop('IT\'S USING ITS ROCKETS!', '#ff9100', 90, 1);
+      }
+    } else if (B.phase === 'leap') {
+      const L = B.leap; L.t++;
+      if (L.t < L.n * 0.7) L.x1 = Math.max(L.x1, leadX + 520);   // steer the landing so it comes down ahead of everyone
+      const k = Math.min(1, L.t / L.n);
+      B.x = L.x0 + (L.x1 - L.x0) * k;
+      B.z = Math.sin(Math.PI * k) * 520;
+      B.smoke = 1;
+      if (k >= 1) {
+        B.z = 0; B.phase = 'flee'; B.mineT = 70;
+        blast(B.x, bossGround(B.x), true);
+        pop('ITS ROCKETS ARE FRIED! CHASE IT DOWN!', '#76ff03', 120, 1.05);
+        pop('SLAM ITS THRUSTERS  •  LAND ON ITS HEAD', '#ffd740', 150, 0.8);
+        if (window.Game.Sound) window.Game.Sound.powerup();
+      }
+    } else if (B.phase === 'flee' || B.phase === 'cornered') {
+      if (B.phase === 'flee') {
+        B.vx = B.stagger > 0 ? 2.5 : Math.max(4.6, Math.min(8.3, 6.2 + (leadX + 230 - B.x) * 0.02));   // reeling after a hit: catch it again!
+        if (B.stagger > 0) B.stagger--;
+        B.x += B.vx;
+        if (B.x > M.wall - 180) { B.x = M.wall - 180; B.vx = 0; B.phase = 'cornered'; pop('IT\'S CORNERED! FINISH IT!', '#ff4081', 100, 1); }
+        if (--B.mineT <= 0) { B.mineT = 100 + Math.floor(Math.random() * 50); B.mines.push({ x: B.x - 70, y: bossGround(B.x - 70), t: 0 }); }
+      }
+      riders.forEach(r => {
+        if (r.sim.crashed) return;
+        r.hitCD = Math.max(0, (r.hitCD || 0) - 1);
+        const [R, F] = r.sim.p, m = r.sim.mid(), rvx = (R.x - R.px + F.x - F.px);   // px per frame
+        // got in front of it? it swats you back behind it
+        if (m.x > B.x + 70) { knock(r, 'swat', B.x - 420); return; }
+        if (r.hitCD || B.hitCD) return;
+        const gy = B.y;
+        // ram the thrusters on its back
+        const ram = [F, R].some(q => q.x > B.x - 112 && q.x < B.x - 30 && q.y > gy - 175 && q.y < gy - 8) && rvx - B.vx > 0.8;
+        // or come down on its head
+        const stomp = [F, R].some(q => q.x > B.x - 60 && q.x < B.x + 55 && q.y > gy - 285 && q.y < gy - 215) && (R.y - R.py) > 0;
+        if (ram || stomp) {
+          B.hp--; B.flash = 14; B.hitCD = 18; r.hitCD = 45; B.stagger = 50;
+          r.hits = (r.hits || 0) + 1; if (stomp) r.stomps = (r.stomps || 0) + 1;
+          award(r, stomp ? 400 : 300);
+          blast(stomp ? B.x : B.x - 80, stomp ? gy - 250 : gy - 110, false);
+          pop(`${r.p.label}: ${stomp ? 'HEAD STOMP!' : 'THRUSTER SMASH!'} +${stomp ? 400 : 300}`, r.p.neonColor || '#fff', 70, 0.85);
+          // bounce off
+          const back = (B.vx - (stomp ? 1 : 5)) / 2;
+          for (const q of r.sim.p) { q.px = q.x - back; if (stomp) q.py = q.y + 3.2; }
+          if (B.hp <= 0) { B.phase = 'dying'; B.deathT = 0; B.vx = 0; B.mines = []; pop(`${BOSS_NAME} IS GOING DOWN!`, '#ffd740', 120, 1.1); }
+        }
+      });
+    } else if (B.phase === 'dying') {
+      B.deathT++;
+      if (B.deathT % 9 === 0) blast(B.x + (Math.random() - 0.5) * 150, B.y - 60 - Math.random() * 200, B.deathT > 90);
+      if (B.deathT === 110) {
+        blast(B.x, B.y - 150, true); blast(B.x - 60, B.y - 80, true);
+        B.parts = [['head', 0, -250], ['arm', 70, -190], ['leg', -30, -60], ['torso', 0, -170], ['thruster', -90, -170]].map(([k, dx, dy]) => ({ k, x: B.x + dx, y: B.y + dy, vx: (Math.random() - 0.3) * 9, vy: -6 - Math.random() * 8, a: 0, va: (Math.random() - 0.5) * 0.3 }));
+        B.phase = 'dead'; teamScore += 1000;
+        pop(`${BOSS_NAME} DESTROYED! +1000`, '#ffd740', 160, 1.15);
+      }
+    } else if (B.phase === 'dead') {
+      for (const q of B.parts) { q.vy += 0.25; q.x += q.vx; q.y += q.vy; q.a += q.va; const gy = bossGround(q.x); if (q.y > gy - 10) { q.y = gy - 10; q.vy *= -0.35; q.vx *= 0.7; q.va *= 0.6; } }
+      if (++B.deathT > 230 && phase === 'ride') bossResults();
+    }
+    // walking: feet follow the ground, legs swing with speed
+    if (B.phase !== 'leap') B.y = bossGround(B.x);
+    else B.y = bossGround(B.x);
+    B.stepPh += Math.abs(B.vx) * 0.018 + (B.phase === 'intro' ? 0.1 : 0);
+    if (B.throwT) B.throwT--;
+    // scrap bombs
+    B.bombs = B.bombs.filter(b => {
+      b.t++; b.x += b.vx; b.y += b.vy; b.vy += b.g;
+      if (Math.random() < 0.7) parts.push({ x: b.x, y: b.y, vx: -b.vx * 0.1, vy: -0.5, life: 22, max: 22, col: 'rgba(255,145,0,0.8)', sz: 4, g: -0.02 });
+      if (b.t >= b.n) {
+        blast(b.X, b.Y - 10, false);
+        riders.forEach(r => { if (r.sim.crashed) return; const [R, F] = r.sim.p; if ([R, F].some(q => Math.abs(q.x - b.X) < 70 && q.y > b.Y - 60)) knock(r, 'blast', Math.max(B.x + 520, b.X - 100)); });
+        return false;
+      }
+      return true;
+    });
+    // mines dropped while it runs
+    B.mines = B.mines.filter(mn => {
+      mn.t++;
+      if (mn.t < 25) return true;   // arming
+      for (const r of riders) { if (r.sim.crashed) continue; const [R, F] = r.sim.p; if ([R, F].some(q => Math.abs(q.x - mn.x) < 26 && Math.abs(q.y - (mn.y - 18)) < 26)) { blast(mn.x, mn.y - 8, false); knock(r, 'mine', mn.x - 300); return false; } }
+      return mn.t < 1500;
+    });
+  }
+
+  function bossResults() {
+    phase = 'results'; resultsT = 0;
+    order = riders.slice().sort((a, b) => (b.hits || 0) - (a.hits || 0) || a.sim.faults - b.sim.faults);
+    order.forEach((r, i) => { const b = i === 0 && (r.hits || 0) > 0 ? 500 : 100; r.bonus = b; award(r, b); });
+    if (window.Game.Sound) window.Game.Sound.powerup();
+  }
+
+  // ---------------- drawing the Colossus ----------------
+  function drawColossus(t) {
+    const B = boss; if (!B || B.phase === 'dead') return;
+    const x = B.x, gy = B.y - B.z, hot = B.flash > 0 && (B.flash >> 1) % 2 === 0, dmg = 1 - B.hp / B.maxHp;
+    const shake = B.phase === 'dying' ? (Math.random() - 0.5) * 6 : 0;
+    const yel = hot ? '#ffffff' : '#ffd740', dark = '#263238', steel = hot ? '#ffffff' : '#78909c', edge = '#15171c';
+    ctx.save(); ctx.translate(x + shake, 0);
+    if (B.phase === 'dying') ctx.rotate(Math.min(0.25, B.deathT * 0.002));
+    // shadow on the ground
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, B.y + 4, 120 * Math.max(0.3, 1 - B.z / 700), 14, 0, 0, 7); ctx.fill();
+    // legs: hydraulic stompers
+    const lift = B.z > 0 ? 0 : 1;
+    [[-34, 0], [34, Math.PI]].forEach(([hx, ph], i) => {
+      const sw = Math.sin(B.stepPh + ph), up = Math.max(0, Math.cos(B.stepPh + ph)) * 26 * lift;
+      const hip = [hx * 0.6, gy - 118], foot = [hx + sw * 34, gy - up], knee = [(hip[0] + foot[0]) / 2 + 22, (hip[1] + foot[1]) / 2 - 8];
+      const c = i === 0 ? '#546e7a' : steel;
+      capsule(hip[0], hip[1], knee[0], knee[1], 22, c, edge); capsule(knee[0], knee[1], foot[0], foot[1] - 14, 18, c, edge);
+      capsule(knee[0] - 8, knee[1] + 6, foot[0] - 8, foot[1] - 26, 7, '#ffb300', '#3e2723');
+      servo(knee[0], knee[1], 10, '#455a64');
+      ctx.fillStyle = dark; rr(foot[0] - 34, foot[1] - 18, 70, 20, 5); ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#ffd740'; ctx.fillRect(foot[0] - 30, foot[1] - 6, 62, 3);
+    });
+    // back thrusters (the weak point once it's fleeing)
+    const thrust = B.phase === 'leap' ? 1 : B.phase === 'flee' || B.phase === 'cornered' ? 0.5 : 0.2;
+    [[gy - 200], [gy - 150]].forEach(([ty]) => {
+      ctx.fillStyle = steel; rr(-112, ty - 16, 34, 32, 6); ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke();
+      const fl = (18 + Math.random() * 10) * (0.4 + thrust) * (B.phase === 'leap' ? 2.6 : 1);
+      const fx = B.phase === 'leap' ? 0 : -1;
+      ctx.fillStyle = B.phase === 'leap' ? '#ffab40' : (dmg > 0.5 ? '#ff6d00' : '#40c4ff');
+      ctx.beginPath();
+      if (B.phase === 'leap') { ctx.moveTo(-108, ty + 14); ctx.lineTo(-95, ty + 14 + fl); ctx.lineTo(-82, ty + 14); }
+      else { ctx.moveTo(-112, ty - 9); ctx.lineTo(-112 - fl, ty); ctx.lineTo(-112, ty + 9); }
+      ctx.fill();
+    });
+    if ((B.phase === 'flee' || B.phase === 'cornered') && Math.floor(t / 15) % 2) { ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-96, gy - 175, 42, 0, 7); ctx.stroke(); }
+    // torso: armoured cab with hazard stripes
+    ctx.fillStyle = yel; rr(-80, gy - 235, 158, 120, 12); ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 3; ctx.stroke();
+    ctx.save(); rr(-80, gy - 150, 158, 20, 4); ctx.clip(); for (let k = -10; k < 12; k++) { ctx.fillStyle = k % 2 ? '#15171c' : (hot ? '#fff' : '#ffd740'); ctx.beginPath(); ctx.moveTo(-80 + k * 16, gy - 150); ctx.lineTo(-64 + k * 16, gy - 150); ctx.lineTo(-80 + k * 16, gy - 130); ctx.lineTo(-96 + k * 16, gy - 130); ctx.fill(); } ctx.restore();
+    ctx.fillStyle = '#cfd8dc'; [[-70, -225], [68, -225], [-70, -158], [68, -158]].forEach(([bx, by]) => { ctx.beginPath(); ctx.arc(bx, gy + by + 70 - 70, 3.5, 0, 7); ctx.fill(); });
+    ctx.fillStyle = dark; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center'; ctx.fillText('C-0', 0, gy - 172);
+    // damage: cracks and sparks as it loses health
+    if (dmg > 0.2) { ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-40, gy - 235); ctx.lineTo(-30, gy - 205); ctx.lineTo(-44, gy - 190); ctx.stroke(); }
+    if (dmg > 0.5) { ctx.beginPath(); ctx.moveTo(40, gy - 120); ctx.lineTo(28, gy - 150); ctx.lineTo(44, gy - 170); ctx.stroke(); if (Math.random() < 0.3) parts.push({ x: x + 30, y: gy - 160, vx: (Math.random() - 0.5) * 4, vy: -2, life: 14, max: 14, col: '#ffd740', sz: 2, g: 0.2 }); }
+    if (dmg > 0.7 && Math.random() < 0.5) parts.push({ x: x - 20 + Math.random() * 40, y: gy - 235, vx: -0.5, vy: -1, life: 60, max: 60, col: 'rgba(60,60,70,0.6)', sz: 9, g: -0.01 });
+    // head: visor with an angry red eye
+    ctx.fillStyle = steel; rr(-26, gy - 286, 64, 52, 10); ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#0b1a22'; rr(4, gy - 274, 32, 18, 4); ctx.fill();
+    ctx.fillStyle = '#ff1744'; ctx.beginPath(); ctx.moveTo(8, gy - 270); ctx.lineTo(34, gy - 266); ctx.lineTo(34, gy - 260); ctx.lineTo(8, gy - 262); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = edge; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-10, gy - 286); ctx.lineTo(-16, gy - 306); ctx.stroke(); ctx.fillStyle = '#ff1744'; ctx.beginPath(); ctx.arc(-16, gy - 308, 4, 0, 7); ctx.fill();
+    // arms: scrap-lobbing claw behind, flamethrower in front
+    const wind = B.throwT ? -1.2 * (B.throwT / 18) : Math.sin(B.stepPh) * 0.2;
+    ctx.save(); ctx.translate(-50, gy - 215); ctx.rotate(-0.9 + wind); capsule(0, 0, 0, 70, 20, '#546e7a', edge); servo(0, 0, 10, '#455a64'); ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(-14, 70); ctx.lineTo(14, 70); ctx.lineTo(18, 92); ctx.lineTo(-18, 92); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(62, gy - 205); ctx.rotate(-0.15 + Math.sin(B.stepPh + 1) * 0.12);
+    capsule(0, 0, 30, 40, 22, steel, edge); servo(0, 0, 10, '#455a64');
+    ctx.fillStyle = dark; rr(22, 30, 60, 22, 6); ctx.fill(); ctx.fillStyle = '#ff6d00'; ctx.beginPath(); ctx.arc(84, 41, 5 + Math.random() * 3, 0, 7); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+    // bombs + their landing rings, and mines
+    for (const b of boss.bombs) {
+      const k = b.t / b.n; ctx.strokeStyle = `rgba(255,23,68,${0.4 + 0.5 * Math.sin(t * 0.5)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(b.X, b.Y - 2, 60 * (0.5 + k * 0.5), 10, 0, 0, 7); ctx.stroke();
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.t * 0.3); ctx.fillStyle = '#5d4037'; ctx.fillRect(-10, -8, 20, 16); ctx.fillStyle = '#ff6d00'; ctx.fillRect(-6, -4, 12, 8); ctx.restore();
+    }
+    for (const mn of boss.mines) {
+      ctx.fillStyle = '#263238'; ctx.beginPath(); ctx.arc(mn.x, mn.y - 8, 11, Math.PI, 0); ctx.fill(); ctx.fillRect(mn.x - 13, mn.y - 9, 26, 5);
+      ctx.fillStyle = mn.t < 25 || Math.floor(t / 8) % 2 ? '#ff1744' : '#4a0010'; ctx.beginPath(); ctx.arc(mn.x, mn.y - 16, 3.5, 0, 7); ctx.fill();
+    }
+  }
+  function drawBossWreck() {
+    const B = boss; if (!B || B.phase !== 'dead') return;
+    ctx.fillStyle = 'rgba(30,30,40,0.8)'; ctx.beginPath(); ctx.ellipse(B.x, B.y, 90, 16, 0, 0, 7); ctx.fill();
+    for (const q of B.parts) {
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a);
+      if (q.k === 'head') { ctx.fillStyle = '#78909c'; rr(-32, -26, 64, 52, 10); ctx.fill(); ctx.fillStyle = '#0b1a22'; rr(-2, -14, 32, 18, 4); ctx.fill(); ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4, -10); ctx.lineTo(16, 0); ctx.moveTo(16, -10); ctx.lineTo(4, 0); ctx.stroke(); }
+      else if (q.k === 'torso') { ctx.fillStyle = '#ffd740'; rr(-60, -40, 120, 80, 10); ctx.fill(); ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3; ctx.stroke(); }
+      else if (q.k === 'thruster') { ctx.fillStyle = '#78909c'; rr(-17, -16, 34, 32, 6); ctx.fill(); }
+      else { capsule(0, -40, 0, 40, 20, '#546e7a', '#15171c'); servo(0, 0, 9, '#455a64'); }
+      ctx.restore();
+    }
+  }
+
+  // ---------------- moon scenery ----------------
+  function drawMoonSky(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#01020a'); g.addColorStop(0.6, '#0a1030'); g.addColorStop(1, '#1c2a58');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 130; i++) { const sx = ((seeded(i) * W * 1.6 - cam.x * 0.02 * (1 + i % 3)) % W + W) % W, sy = seeded(i + 77) * H * 0.75; ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(t * 0.015 + i * 1.7)); ctx.fillStyle = i % 9 ? '#fff' : '#80d8ff'; ctx.fillRect(sx, sy, i % 7 ? 1.4 : 2.4, i % 7 ? 1.4 : 2.4); }
+    ctx.globalAlpha = 1;
+    // the Earth hanging in the sky
+    const ex = W * 0.8 - (cam.x * 0.008) % 60, ey = H * 0.2, er = 58;
+    ctx.save(); ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.clip();
+    ctx.fillStyle = '#1565c0'; ctx.fillRect(ex - er, ey - er, er * 2, er * 2);
+    ctx.fillStyle = '#43a047'; [[-20, -18, 22, 14], [14, 6, 18, 22], [-8, 26, 14, 8], [26, -26, 10, 8]].forEach(([dx, dy, rx, ry]) => { ctx.beginPath(); ctx.ellipse(ex + dx, ey + dy, rx, ry, 0.4, 0, 7); ctx.fill(); });
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; [[-30, 0, 26, 5], [10, -30, 30, 4], [0, 18, 34, 4]].forEach(([dx, dy, rx, ry]) => { ctx.beginPath(); ctx.ellipse(ex + dx, ey + dy, rx, ry, -0.2, 0, 7); ctx.fill(); });
+    const sh = ctx.createLinearGradient(ex - er, 0, ex + er, 0); sh.addColorStop(0, 'rgba(0,0,10,0)'); sh.addColorStop(0.55, 'rgba(0,0,10,0)'); sh.addColorStop(1, 'rgba(0,0,10,0.85)');
+    ctx.fillStyle = sh; ctx.fillRect(ex - er, ey - er, er * 2, er * 2);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(128,216,255,0.35)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(ex, ey, er + 3, 0, 7); ctx.stroke();
+  }
+  const moonPeaks = []; for (let i = 0; i < 90; i++) moonPeaks.push({ x: i * 230 + seeded(i + 300) * 110, h: 90 + seeded(i + 301) * 150, w: 160 + seeded(i + 302) * 140 });
+  const moonBase = []; for (let i = 0; i < 160; i++) moonBase.push({ x: i * 150 + seeded(i + 500) * 70, k: seeded(i + 501), h: 30 + seeded(i + 502) * 40 });
+  function drawMoonFar(t) {
+    const base = H * 0.76 + (-cam.y - 200) * SC * 0.05;
+    for (const p of moonPeaks) {
+      const x = (p.x - cam.x * 0.12) * SC; if (x < -400 * SC || x > W + 400 * SC) continue;
+      ctx.fillStyle = '#2c3a66'; ctx.beginPath(); ctx.moveTo(x - p.w * SC, base); ctx.lineTo(x - p.w * 0.3 * SC, base - p.h * 0.8 * SC); ctx.lineTo(x, base - p.h * SC); ctx.lineTo(x + p.w * 0.4 * SC, base - p.h * 0.7 * SC); ctx.lineTo(x + p.w * SC, base); ctx.fill();
+      ctx.fillStyle = '#b3c7ff'; ctx.beginPath(); ctx.moveTo(x - p.w * 0.12 * SC, base - p.h * 0.9 * SC); ctx.lineTo(x, base - p.h * SC); ctx.lineTo(x + p.w * 0.14 * SC, base - p.h * 0.88 * SC); ctx.lineTo(x + p.w * 0.02 * SC, base - p.h * 0.84 * SC); ctx.fill();
+    }
+    ctx.fillStyle = '#2c3a66'; ctx.fillRect(0, base - 1, W, H);
+  }
+  function drawMoonMid(t) {
+    const base = H * 0.86 + (-cam.y - 200) * SC * 0.18;
+    ctx.fillStyle = '#18213f'; ctx.fillRect(0, base, W, H);
+    for (const b of moonBase) {
+      const x = (b.x - cam.x * 0.38) * SC; if (x < -200 || x > W + 200) continue;
+      ctx.fillStyle = '#18213f';
+      if (b.k < 0.35) {   // dome with lit windows
+        ctx.beginPath(); ctx.arc(x, base, b.h * 1.3 * SC, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = 'rgba(128,216,255,0.6)'; for (let w = -2; w <= 2; w++) ctx.fillRect(x + w * 9 * SC - 2, base - b.h * 0.6 * SC, 4, 3);
+      } else if (b.k < 0.55) {   // antenna mast with a blinking light
+        ctx.fillRect(x - 2, base - b.h * 2.4 * SC, 4, b.h * 2.4 * SC); ctx.fillRect(x - 12 * SC, base - b.h * 2 * SC, 24 * SC, 3);
+        ctx.fillStyle = Math.floor(t / 35 + b.x) % 2 ? '#ff1744' : '#3d0a14'; ctx.beginPath(); ctx.arc(x, base - b.h * 2.4 * SC, 3, 0, 7); ctx.fill();
+      } else if (b.k < 0.7) {   // fuel tank on legs
+        ctx.beginPath(); ctx.ellipse(x, base - b.h * SC, 20 * SC, b.h * 0.6 * SC, 0, 0, 7); ctx.fill(); ctx.fillRect(x - 16 * SC, base - b.h * 0.6 * SC, 3, b.h * 0.6 * SC); ctx.fillRect(x + 13 * SC, base - b.h * 0.6 * SC, 3, b.h * 0.6 * SC);
+      }
+    }
+  }
+  function drawMoonTerrain(t) {
+    const P = track.pts, viewL = cam.x - 80, viewR = cam.x + W / SC + 80;
+    const bg = ctx.createLinearGradient(0, -600, 0, 900); bg.addColorStop(0, '#7d93bf'); bg.addColorStop(0.45, '#3a4a78'); bg.addColorStop(1, '#0e1430');
+    ctx.fillStyle = bg; ctx.fill(terrainPath);
+    ctx.save(); ctx.clip(terrainPath);
+    // craters pocking the ground
+    for (let i = 0; i < P.length - 1; i += 5) {
+      const [x, y] = P[i]; if (x < viewL || x > viewR || seeded(i) < 0.45) continue;
+      const r = 14 + seeded(i + 3) * 26, cy = y + 18 + seeded(i + 4) * 40;
+      ctx.fillStyle = 'rgba(14,20,48,0.45)'; ctx.beginPath(); ctx.ellipse(x, cy, r, r * 0.4, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(207,224,255,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, cy, r, r * 0.4, 0, Math.PI * 0.1, Math.PI * 0.9); ctx.stroke();
+    }
+    ctx.restore();
+    for (let i = 0; i < P.length - 1; i++) {
+      const [x1, y1] = P[i], [x2, y2] = P[i + 1]; if (x2 < viewL || x1 > viewR) continue;
+      const ty = track.surf[i]; if (ty === 'cliff' || ty === 'water') continue;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = ty === 'base' ? '#455a64' : '#c5d7f5'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(x1, y1 + 5); ctx.lineTo(x2, y2 + 5); ctx.stroke();
+      ctx.strokeStyle = ty === 'base' ? '#ffd740' : '#ffffff'; ctx.lineWidth = ty === 'base' ? 2 : 2.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      if (ty === 'moon' && i % 6 === 0 && Math.sin(t * 0.05 + i) > 0.6) { ctx.fillStyle = '#e1f5fe'; ctx.fillRect((x1 + x2) / 2, (y1 + y2) / 2 - 2, 2, 2); }   // ice glints
+    }
+    // crevasses: glowing ice walls dropping into the dark
+    for (const g of M.gaps) {
+      if (g.x2 < viewL || g.x1 > viewR) continue;
+      const cg = ctx.createLinearGradient(0, g.top, 0, g.water); cg.addColorStop(0, 'rgba(77,208,225,0.0)'); cg.addColorStop(1, 'rgba(77,208,225,0.35)');
+      ctx.fillStyle = cg; ctx.fillRect(g.x1, g.top, g.x2 - g.x1, g.water - g.top);
+      ctx.fillStyle = '#4dd0e1'; ctx.fillRect(g.x1 - 6, g.top, 6, g.water - g.top); ctx.fillRect(g.x2, g.land, 6, g.water - g.land);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; for (let k = 0; k < 6; k++) { ctx.fillRect(g.x1 - 5, g.top + 20 + k * 40, 3, 16); ctx.fillRect(g.x2 + 2, g.land + 30 + k * 40, 3, 16); }
+    }
+  }
+  function drawMoonLandmarks(t) {
+    // the base airlock you ride out of
+    ctx.fillStyle = '#263238'; ctx.fillRect(-560, -230, 380, 230); ctx.fillStyle = '#37474f'; ctx.fillRect(-520, -190, 300, 190);
+    for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? '#15171c' : '#ffd740'; ctx.fillRect(-560 + k * 38, -240, 38, 10); }
+    ctx.fillStyle = '#80d8ff'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center'; ctx.fillText('ICE MOON BASE', -370, -205);
+    ctx.fillStyle = '#ff1744'; ctx.fillText(Math.floor(t / 30) % 2 ? '⚠ BREACH ⚠' : '', -370, -100);
+    M.checkpoints.forEach((c, i) => {
+      const gy = world.groundY(c.x), on = leadCp() > i;
+      ctx.fillStyle = '#37474f'; ctx.fillRect(c.x - 2, gy - 92, 4, 92);
+      ctx.fillStyle = on ? '#76ff03' : '#40c4ff'; ctx.beginPath(); ctx.moveTo(c.x + 2, gy - 92); ctx.lineTo(c.x + 34, gy - 84 + Math.sin(t * 0.05 + i) * 2); ctx.lineTo(c.x + 2, gy - 74); ctx.fill();
+    });
+    // canyon warning
+    const cx = M.canyon.x1 - 300, cy = world.groundY(cx);
+    ctx.fillStyle = '#263238'; ctx.fillRect(cx - 3, cy - 110, 6, 110);
+    ctx.fillStyle = '#ffc400'; rr(cx - 70, cy - 150, 140, 44, 6); ctx.fill(); ctx.strokeStyle = '#15171c'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#15171c'; ctx.font = 'bold 14px monospace'; ctx.fillText('CANYON AHEAD', cx, cy - 131); ctx.fillText('FULL THROTTLE!', cx, cy - 114);
+    // dead end at the crater wall
+    const wx = M.wall - 60, wy = world.groundY(wx);
+    ctx.fillStyle = '#263238'; ctx.fillRect(wx - 3, wy - 100, 6, 100); ctx.fillStyle = '#ff1744'; rr(wx - 50, wy - 132, 100, 34, 6); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px monospace'; ctx.fillText('DEAD END', wx, wy - 110);
+  }
+
   // ---------------- inputs ----------------
   function humanInput(r) {
     const In = window.Game.Input, st = In && In.state ? In.state(r.p.slot) : null;
@@ -760,7 +1128,8 @@ window.Game.Trail = (function () {
     sim.started = true;
     return r;
   }
-  function start(nw) {
+  function start(nw, chase) {
+    useTrack(chase ? 'moon' : 'coastal');
     M.gears.forEach(g => { g.got = null; });
     nextWave = nw; active = true; T = 0; phase = 'ride'; firstFinishT = 0; resultsT = 0; order = []; parts = []; popups = [];
     enemies = []; projectiles = []; powerups = []; barrels = []; pitGaps = []; floorTraps = []; droppedLimbs = []; incomingMissiles = [];
@@ -775,9 +1144,13 @@ window.Game.Trail = (function () {
     });
     const lead = riders[0] ? riders[0].sim.mid() : { x: M.start, y: 0 };
     cam.x = lead.x - W / SC * 0.36; cam.y = lead.y - H / SC * 0.56;
+    boss = null;
+    if (chase) { boss = newBoss(); cam.x = boss.x - 100; return; }
     pop('COASTAL TRAIL — RACE TO THE ARCADE GRAVEYARD!', '#ffd740', 150, 1);
     if (window.Game.Sound) { window.Game.Sound.startMusic(8); window.Game.Sound.overdrive && window.Game.Sound.overdrive(); }
   }
+  function startChase() { start(0, true); }
+  const isChaseLevel = w => !!w && !!window.Game.stageForWave && window.Game.stageForWave(w) === 5;
   const BONUS = [500, 300, 200, 100];
   function finishRace() {
     phase = 'results'; resultsT = 0;
@@ -788,6 +1161,7 @@ window.Game.Trail = (function () {
     if (window.Game.Sound) window.Game.Sound.powerup();
   }
   function end() {
+    if (kind === 'moon') return endChase();
     active = false;
     enemies = []; projectiles = [];
     const F = window.Game.Flight;
@@ -797,6 +1171,16 @@ window.Game.Trail = (function () {
     if (window.Game.Sound) window.Game.Sound.slam();
   }
 
+  // back to the arena with the boss beaten: the empty boss zone clears the stage like any boss kill
+  function endChase() {
+    active = false; boss = null;
+    enemies = []; projectiles = [];
+    const F = window.Game.Flight;
+    squad.forEach((p, i) => { if (F) F.take(p); if (p.hp > 0 || p.downed) { p.x = cameraX + 200 + (i % 2) * 80; p.y = 290 + i * 50; p.z = 0; p.vz = 0; p.vx = 0; p.vy = 0; p.invulnTimer = Math.max(p.invulnTimer || 0, 90); } });
+    addPopup(cameraX + canvas.width / 2, 150, `${BOSS_NAME} DESTROYED!`, '#ffd740');
+    useTrack('coastal');
+    if (window.Game.Sound) window.Game.Sound.slam();
+  }
   function award(r, pts) { teamScore += pts; r.p.points = (r.p.points || 0) + pts; }
   function pop(text, col, life = 70, size = 1) { popups.push({ text, col, life, max: life, size }); if (popups.length > 4) popups.shift(); }
   const ordinal = n => n + (n === 1 ? 'ST' : n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH');
@@ -815,7 +1199,8 @@ window.Game.Trail = (function () {
         continue;
       }
       const cpu = r.p.isCpu || r.p.autoCpu;
-      const inp = phase === 'results' ? { gas: 0, brake: 1, lean: 0 } : (cpu ? cpuInput(r) : humanInput(r));
+      let inp = phase === 'results' ? { gas: 0, brake: 1, lean: 0 } : (cpu ? cpuInput(r) : humanInput(r));
+      if (boss && boss.phase === 'intro') inp = { gas: 0, brake: 1, lean: 0, kidT: inp.kidT };   // engines revving while it stomps in
       if (inp.kidT) { r.kid = !r.kid; pop(`${r.p.label}: KID MODE ${r.kid ? 'ON' : 'OFF'}`, r.p.neonColor, 60, 0.7); }
       r.sim.kid = r.kid;
       r.sim.step(inp);
@@ -823,9 +1208,16 @@ window.Game.Trail = (function () {
         const at = r.sim.mid();
         if (e.k === 'crash') {
           spawnDebris(r, e.why);
-          const lines = e.why === 'water' ? ['SPLASHDOWN!', 'RUST ALERT!', 'GLUG GLUG!'] : ['FACEPLANT!', 'ARM POPPED OFF!', 'SPARE PARTS EVERYWHERE!', 'HEAD OVER HEELS!'];
+          const lines = e.why === 'water' ? (kind === 'moon' ? ['LOST IN THE CREVASSE!', 'ICE-COLD DROP!'] : ['SPLASHDOWN!', 'RUST ALERT!', 'GLUG GLUG!']) : ['FACEPLANT!', 'ARM POPPED OFF!', 'SPARE PARTS EVERYWHERE!', 'HEAD OVER HEELS!'];
           pop(`${r.p.label}: ${lines[Math.floor(Math.random() * lines.length)]}`, '#ff5252', 80, 0.85);
           if (window.Game.Sound) window.Game.Sound.boom && window.Game.Sound.boom();
+        }
+        if (e.k === 'respawn' && boss) {   // drop back in somewhere fair: ahead of it while it chases you, behind it once it runs
+          let x = r.sim.mid().x;
+          if (boss.phase === 'flee' || boss.phase === 'cornered' || boss.phase === 'dying' || boss.phase === 'dead') x = Math.min(boss.x - 380, Math.max(x, boss.x - 900));
+          else x = Math.max(x, boss.x + 560);
+          for (const g of M.gaps) if (x > g.x1 - 160 && x < g.x2 + 40) x = g.x2 + 90;
+          r.sim.place(x);
         }
         if (e.k === 'respawn') { r.debris = []; for (let k = 0; k < 14; k++) parts.push({ x: at.x + (Math.random() - 0.5) * 60, y: at.y - 40 + (Math.random() - 0.5) * 60, vx: 0, vy: -1, life: 30, max: 30, col: r.p.neonColor || '#80deea', sz: 3, g: 0 }); }
         if (e.k === 'flip') { pop(`${r.p.label}: ${e.n > 1 ? e.n + 'x ' : ''}${e.back ? 'BACKFLIP' : 'FRONTFLIP'}!`, '#ea80fc', 70, 0.85); teamScore += 100 * e.n; r.p.points = (r.p.points || 0) + 100 * e.n; if (window.Game.Sound) window.Game.Sound.powerup(); }
@@ -855,20 +1247,22 @@ window.Game.Trail = (function () {
       const [R] = r.sim.p;
       if (r.sim.contact[0] && r.sim.speed > 3 && Math.random() < 0.35) puff(R.x - 10, R.y + 16, r.sim.onSurf[0] === 'road' ? 'rgba(160,160,170,0.5)' : (r.sim.onSurf[0] === 'grave' ? 'rgba(150,110,200,0.5)' : 'rgba(170,110,70,0.55)'), 1, 1, 0.8, 30, 5);
     }
+    if (kind === 'moon') updateBoss();
     // nobody gets left off-screen: a rider far behind the leader is pulled up to a checkpoint near them
-    if (phase === 'ride') {
+    if (phase === 'ride' && !(boss && (boss.phase === 'intro' || boss.phase === 'run'))) {
       const lead = riders.reduce((a, r) => r.sim.mid().x > a.sim.mid().x ? r : a, riders[0]);
       const lx = lead.sim.mid().x;
       riders.forEach(r => {
         if (r === lead || r.place || r.sim.crashed) return;
         if (lx - r.sim.mid().x > W / SC * 0.95) {
           let idx = 0; M.checkpoints.forEach((c, i) => { if (c.x < lx - 260) idx = i + 1; });
+          if (boss && M.checkpoints[idx - 1] && M.checkpoints[idx - 1].x > boss.x - 300) idx = 0;
           if (idx > r.sim.cpIdx) { r.sim.cpIdx = idx; r.sim.respawn(); r.catchups++; pop(`${r.p.label}: CATCH UP!`, r.p.neonColor || '#80deea', 50, 0.7); }
         }
       });
     }
     // end of the race: everyone home, or 10 s after the winner
-    if (phase === 'ride' && riders.length && (riders.every(r => r.place) || (firstFinishT && T - firstFinishT > 600))) finishRace();
+    if (kind === 'coastal' && phase === 'ride' && riders.length && (riders.every(r => r.place) || (firstFinishT && T - firstFinishT > 600))) finishRace();
     if (phase === 'results' && ++resultsT > 330) { end(); return; }
     if (riders.some(r => r.sim.inWind) && Math.random() < 0.6) parts.push({ x: cam.x + W / SC + 20, y: cam.y + Math.random() * H / SC, vx: -9 - Math.random() * 6, vy: 0.3, life: 80, max: 80, col: 'rgba(255,255,255,0.35)', sz: 0, streak: 1, g: 0 });
     for (const q of parts) { q.x += q.vx; q.y += q.vy; q.vy += q.g; q.life--; }
@@ -883,14 +1277,22 @@ window.Game.Trail = (function () {
     const back = ms.reduce((a, m) => Math.min(a, m.x), lead.x), span = W / SC;
     let tx = lead.x - span * 0.62;
     if (back < tx + span * 0.08) tx = Math.max(back - span * 0.08, lead.x - span * 0.85);   // pull back to fit stragglers, but never lose the leader
-    const ty = lead.y - H / SC * 0.6;
+    if (boss && boss.phase !== 'dead') {
+      if (boss.phase === 'flee' || boss.phase === 'cornered' || boss.phase === 'dying') tx = Math.min(lead.x - span * 0.25, Math.max(lead.x - span * 0.8, boss.x + 220 - span));   // keep it ahead in frame
+      else if (boss.phase !== 'leap') tx = Math.max(Math.min(tx, boss.x - 60), lead.x - span * 0.86);   // let it loom in from the left
+    }
+    let ty = lead.y - H / SC * 0.6;
+    if (boss && boss.phase === 'leap') ty = Math.min(ty, boss.y - boss.z - 330);
     cam.x += (tx - cam.x) * 0.1; cam.y += (ty - cam.y) * 0.08;
     ctx.save();
     ctx.fillStyle = '#0b0614'; ctx.fillRect(0, 0, W, H);
-    drawSky(t); drawFar(t); drawMid(t);
+    if (kind === 'moon') { drawMoonSky(t); drawMoonFar(t); drawMoonMid(t); } else { drawSky(t); drawFar(t); drawMid(t); }
     ctx.save(); ctx.scale(SC, SC); ctx.translate(-cam.x, -cam.y);
-    for (const g of M.gaps) if (g.x2 > cam.x - 300 && g.x1 < cam.x + W / SC + 300) drawWaterfall(g, t);
-    drawTerrain(t); drawLandmarks(t);
+    if (kind === 'moon') { drawMoonTerrain(t); drawMoonLandmarks(t); drawBossWreck(); drawColossus(t); }
+    else {
+      for (const g of M.gaps) if (g.x2 > cam.x - 300 && g.x1 < cam.x + W / SC + 300) drawWaterfall(g, t);
+      drawTerrain(t); drawLandmarks(t);
+    }
     for (const q of parts) { if (q.streak) { ctx.strokeStyle = q.col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + 30, q.y); ctx.stroke(); continue; } ctx.globalAlpha = Math.max(0, q.life / q.max); ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, q.sz * (1.6 - q.life / q.max * 0.6), 0, 7); ctx.fill(); }
     ctx.globalAlpha = 1;
     // back lanes first; the leader's bike on top
@@ -904,26 +1306,41 @@ window.Game.Trail = (function () {
   function drawHUD(t) {
     ctx.textAlign = 'left';
     // one chip per rider: place, name, faults
-    const live = riders.slice().sort((a, b) => (a.place || 99) - (b.place || 99) || b.sim.mid().x - a.sim.mid().x);
+    const live = riders.slice().sort(boss ? (a, b) => (b.hits || 0) - (a.hits || 0) || b.sim.mid().x - a.sim.mid().x : (a, b) => (a.place || 99) - (b.place || 99) || b.sim.mid().x - a.sim.mid().x);
     live.forEach((r, i) => {
       const x = 10 + i * 152, y = 8, c = r.p.neonColor || '#00e5ff';
       ctx.fillStyle = 'rgba(10,6,20,0.78)'; ctx.fillRect(x, y, 146, 36); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(x, y, 146, 36);
       ctx.fillStyle = c; ctx.font = 'bold 16px monospace'; ctx.fillText(ordinal(i + 1), x + 6, y + 23);
       ctx.font = 'bold 11px monospace'; ctx.fillStyle = '#fff'; ctx.fillText(r.p.label + (r.p.isCpu || r.p.autoCpu ? ' CPU' : '') + (r.kid ? ' ★' : ''), x + 50, y + 15);
       ctx.fillStyle = r.sim.faults ? '#ff8a80' : '#80deea'; ctx.font = 'bold 10px monospace';
-      ctx.fillText(r.dnf ? 'DNF' : r.place ? `DONE ${(r.time / 60).toFixed(1)}s` : `FAULTS ${r.sim.faults}`, x + 50, y + 29);
+      ctx.fillText(boss ? `HITS ${r.hits || 0} · ✗${r.sim.faults}` : r.dnf ? 'DNF' : r.place ? `DONE ${(r.time / 60).toFixed(1)}s` : `FAULTS ${r.sim.faults}`, x + 50, y + 29);
     });
     // timer
     ctx.fillStyle = 'rgba(10,6,20,0.78)'; ctx.fillRect(W - 116, 8, 106, 36); ctx.strokeStyle = '#ff9100'; ctx.lineWidth = 2; ctx.strokeRect(W - 116, 8, 106, 36);
     ctx.fillStyle = '#ffd740'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center'; ctx.fillText(`${Math.floor(T / 3600)}:${((T / 60) % 60).toFixed(1).padStart(4, '0')}`, W - 63, 32);
     // progress bar with a dot per rider
-    const bx = 120, bw = W - 240, by = 56, span = M.finish - M.start;
+    const bx = 120, bw = W - 240, by = 56, span = (isFinite(M.finish) ? M.finish : M.wall) - M.start;
     ctx.fillStyle = 'rgba(10,6,20,0.7)'; ctx.fillRect(bx - 8, by - 6, bw + 16, 18);
     ctx.fillStyle = '#2a2140'; ctx.fillRect(bx, by + 1, bw, 4);
     M.checkpoints.forEach(c => { ctx.fillStyle = '#5a4a7a'; ctx.fillRect(bx + bw * (c.x - M.start) / span - 1, by - 3, 2, 12); });
     M.gaps.forEach(g => { ctx.fillStyle = '#40c4ff'; ctx.fillRect(bx + bw * (g.x1 - M.start) / span, by + 6, 6, 3); });
     ctx.fillStyle = '#ffd740'; ctx.fillRect(bx + bw - 2, by - 4, 4, 14);
     riders.forEach(r => { const k = Math.max(0, Math.min(1, (r.sim.mid().x - M.start) / span)); ctx.fillStyle = r.p.neonColor || '#fff'; ctx.beginPath(); ctx.arc(bx + bw * k, by + 3, 5, 0, 7); ctx.fill(); ctx.strokeStyle = '#05030d'; ctx.lineWidth = 1.5; ctx.stroke(); });
+    if (boss) {
+      const bw = 360, bx = W / 2 - bw / 2, by = 76, k = Math.max(0, boss.hp / boss.maxHp);
+      ctx.fillStyle = 'rgba(10,6,20,0.82)'; ctx.fillRect(bx - 6, by - 16, bw + 12, 34);
+      ctx.fillStyle = '#3a0a14'; ctx.fillRect(bx, by, bw, 10); ctx.fillStyle = boss.flash ? '#fff' : '#ff1744'; ctx.fillRect(bx, by, bw * k, 10);
+      ctx.fillStyle = '#ffd740'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+      const tag = { intro: 'INCOMING!', run: 'OUTRUN IT TO THE CANYON!', leap: 'IT\'S FLYING!', flee: 'CHASE IT! HIT ITS THRUSTERS OR HEAD', cornered: 'CORNERED! FINISH IT!', dying: 'GOING DOWN!', dead: 'DESTROYED!' }[boss.phase] || '';
+      ctx.fillText(`${BOSS_NAME}  —  ${tag}`, W / 2, by - 4);
+      // it's somewhere behind you: show how close
+      const sx = (boss.x - cam.x) * SC;
+      if ((boss.phase === 'run' || boss.phase === 'intro') && sx < -10) {
+        const d = Math.round((riders.reduce((a, r) => Math.min(a, r.sim.mid().x), Infinity) - boss.x) / 10);
+        ctx.fillStyle = `rgba(255,23,68,${0.6 + 0.4 * Math.sin(t * 0.3)})`; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'left';
+        ctx.fillText(`◀ COLOSSUS ${Math.max(0, d)}m`, 12, H / 2);
+      }
+    }
     // controls reminder for the first few seconds
     if (T < 420 && phase === 'ride') {
       ctx.globalAlpha = Math.min(1, (420 - T) / 60);
@@ -947,14 +1364,16 @@ window.Game.Trail = (function () {
     ctx.globalAlpha = k;
     ctx.fillStyle = 'rgba(8,4,18,0.92)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#ffd740'; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center'; ctx.font = 'italic 900 28px sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = '#14141c';
-    ctx.strokeText('COASTAL TRAIL RESULTS', W / 2, y + 40); ctx.fillStyle = '#ffd740'; ctx.fillText('COASTAL TRAIL RESULTS', W / 2, y + 40);
+    const title = kind === 'moon' ? 'COLOSSUS OVERLORD DESTROYED!' : 'COASTAL TRAIL RESULTS';
+    ctx.strokeText(title, W / 2, y + 40); ctx.fillStyle = '#ffd740'; ctx.fillText(title, W / 2, y + 40);
     order.forEach((r, i) => {
       const yy = y + 80 + i * 40, c = r.p.neonColor || '#fff';
       ctx.textAlign = 'left'; ctx.font = 'bold 20px monospace'; ctx.fillStyle = i === 0 ? '#ffd740' : c; ctx.fillText(ordinal(i + 1), x + 24, yy);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.fillText(r.p.label, x + 90, yy);
       ctx.fillStyle = '#9fb0c8'; ctx.font = 'bold 13px monospace';
-      ctx.fillText(r.dnf ? 'STILL RIDING' : `${(r.time / 60).toFixed(2)}s`, x + 210, yy);
-      ctx.fillText(`${r.sim.faults} FAULT${r.sim.faults === 1 ? '' : 'S'} · ${r.sim.flips} FLIP${r.sim.flips === 1 ? '' : 'S'}`, x + 300, yy);
+      if (kind === 'moon') ctx.fillText(`${r.hits || 0} HIT${r.hits === 1 ? '' : 'S'}${r.stomps ? ` (${r.stomps} STOMP${r.stomps === 1 ? '' : 'S'})` : ''}${i === 0 && r.hits ? '  MVP!' : ''}`, x + 150, yy);
+      else ctx.fillText(r.dnf ? 'STILL RIDING' : `${(r.time / 60).toFixed(2)}s`, x + 210, yy);
+      ctx.fillText(`${r.sim.faults} FAULT${r.sim.faults === 1 ? '' : 'S'}${kind === 'moon' ? '' : ` · ${r.sim.flips} FLIP${r.sim.flips === 1 ? '' : 'S'}`}`, x + (kind === 'moon' ? 380 : 300), yy);
       if (r.secret) { ctx.fillStyle = '#76ff03'; ctx.fillText(`SECRET! ⚙${r.gears || 0}`, x + 300, yy + 15); }
       ctx.textAlign = 'right'; ctx.fillStyle = '#76ff03'; ctx.fillText(`+${r.bonus}`, x + w - 20, yy);
     });
@@ -968,5 +1387,5 @@ window.Game.Trail = (function () {
     if (active) draw(T);
   }
 
-  return { _test: { track, createSim, cpuInput, world }, isTrip, start, frame, get active() { return active; }, get riders() { return riders; }, finishNow: () => { riders.forEach(r => { if (!r.place) { r.place = order.length + 1; r.time = T; order.push(r); } }); finishRace(); } };
+  return { startChase, isChaseLevel, get boss() { return boss; }, _test: { track, TRACKS, WORLDS, createSim, cpuInput, world, useTrack: k => useTrack(k) }, isTrip, start, frame, get active() { return active; }, get riders() { return riders; }, finishNow: () => { riders.forEach(r => { if (!r.place) { r.place = order.length + 1; r.time = T; order.push(r); } }); finishRace(); } };
 })();
