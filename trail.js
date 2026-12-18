@@ -17,8 +17,8 @@ window.Game.Trail = (function () {
   // ================= PHYSICS (same as the preview) =================
   // ================= TRACK =================
   function buildTrack() {
-    const pts = [[-600, 0], [0, 0]], surf = ['road'];
-    const M = { checkpoints: [], gaps: [], wind: [], bridges: [], finish: 0, drop: null, start: 120 };
+    const pts = [[-600, 0], [0, 0]], surf = ['road'], extra = [];
+    const M = { checkpoints: [], gaps: [], wind: [], bridges: [], finish: 0, drop: null, start: 120, gears: [], secret: null };
     let x = 0, y = 0;
     const push = (nx, ny, t) => { pts.push([nx, ny]); surf.push(t); };
     const flat = (len, t) => { const n = Math.max(1, Math.round(len / 40)); for (let i = 1; i <= n; i++) push(x + len * i / n, y, t); x += len; };
@@ -48,10 +48,27 @@ window.Game.Trail = (function () {
     M.bridges.push({ x1: x, x2: x + 380 }); hills(380, -14, 0.5, 'bridge');
     flat(100, 'dirt');
     cp();
-    // the big climb
-    slope(460, -280, 'dirt'); flat(90, 'dirt');
+    // the big climb - with a hidden kicker on top: hit it flat out and you fly up onto the secret cliff-top route
+    slope(460, -280, 'dirt');
     cp();
-    slope(280, 150, 'dirt'); flat(110, 'dirt');
+    ramp(90, -30, 'dirt');
+    const kx = x, ky = y;
+    slope(280, 180, 'dirt'); flat(110, 'dirt');
+    {
+      // the secret ledge: a high shelf over the windy waterfall, with spare parts to grab; it drops you back on the trail past the gap
+      // the lip sits where a flat-out rider's wheels pass above it but a slower rider's head passes below it
+      const lp = [], ls = [], L0 = kx + +(globalThis.__L0 ?? 240), L1 = kx + 985, LIP = +(globalThis.__LIP ?? 20), TOP = +(globalThis.__TOP ?? -75);
+      for (let lx = L0; lx <= L1; lx += 20) {
+        const k = (lx - L0) / (L1 - L0), up = Math.min(1, (lx - L0) / 320);
+        lp.push([lx, ky + LIP + (TOP - LIP) * (1 - Math.cos(Math.PI * up)) / 2 + 5 * Math.sin(k * 17) * up + (k > 0.92 ? (k - 0.92) * 150 : 0)]);
+        ls.push('secret');
+      }
+      ls.pop();
+      extra.push({ pts: lp, surf: ls });
+      M.secret = { x1: L0, x2: L1, pts: lp, kick: kx };
+      M.gears = [];
+      for (let gx = L0 + 50; gx < L1 - 20; gx += 64) { const i = Math.round((gx - L0) / 20); M.gears.push({ x: gx, y: lp[Math.min(lp.length - 1, i)][1] - 34 }); }
+    }
     // windy waterfall gap #2
     ramp(190, -64, 'dirt'); gap(235, 360, 120, true); slope(360, 150, 'dirt'); flat(160, 'dirt');
     cp();
@@ -63,7 +80,7 @@ window.Game.Trail = (function () {
     slope(460, 150, 'grave'); flat(260, 'grave');
     M.finish = x; flat(1600, 'grave');
     M.end = x;
-    return { pts, surf, M };
+    return { pts, surf, M, extra };
   }
 
   // ================= PHYSICS =================
@@ -73,13 +90,18 @@ window.Game.Trail = (function () {
       const [x1, y1] = T.pts[i], [x2, y2] = T.pts[i + 1];
       segs.push({ x1, y1, x2, y2, t: T.surf[i], minX: Math.min(x1, x2), maxX: Math.max(x1, x2) });
     }
+    (T.extra || []).forEach(L => { for (let i = 0; i < L.pts.length - 1; i++) { const [x1, y1] = L.pts[i], [x2, y2] = L.pts[i + 1]; segs.push({ x1, y1, x2, y2, t: L.surf[i], layer: 1, minX: Math.min(x1, x2), maxX: Math.max(x1, x2) }); } });
     const BUCKET = 60, grid = new Map();
     segs.forEach((s, i) => { for (let b = Math.floor((s.minX - 30) / BUCKET); b <= Math.floor((s.maxX + 30) / BUCKET); b++) { if (!grid.has(b)) grid.set(b, []); grid.get(b).push(i); } });
     const near = x => grid.get(Math.floor(x / BUCKET)) || [];
-    function groundY(x) {
-      let best = Infinity;
-      for (const i of near(x)) { const s = segs[i]; if (s.x2 - s.x1 < 0.5) continue; if (x >= s.x1 && x <= s.x2) { const k = (x - s.x1) / (s.x2 - s.x1); best = Math.min(best, s.y1 + (s.y2 - s.y1) * k); } }
-      return best;
+    // groundY(x): the main trail. groundY(x, y): the first surface at or below height y (so a ledge counts when you're on it)
+    function groundY(x, y) {
+      let main = Infinity, under = Infinity;
+      for (const i of near(x)) {
+        const s = segs[i]; if (s.x2 - s.x1 < 0.5) continue;
+        if (x >= s.x1 && x <= s.x2) { const v = s.y1 + (s.y2 - s.y1) * (x - s.x1) / (s.x2 - s.x1); if (!s.layer) main = Math.min(main, v); if (y !== undefined && v >= y - 6) under = Math.min(under, v); }
+      }
+      return y === undefined || under === Infinity ? main : under;
     }
     function closest(px, py) {
       let bd = Infinity, bx = 0, by = 0, bs = null;
@@ -93,7 +115,7 @@ window.Game.Trail = (function () {
     }
 
     // per-substep units (2 substeps per 60Hz frame)
-    const SUB = 2, G = 0.105, MAXV = 5.4, ACC = 0.27, WB = 70;
+    const SUB = 2, G = 0.105 * (T.M.grav || 1), MAXV = 5.4, ACC = 0.27, WB = 70;
     const FADE = 0.75, F0 = +(globalThis.__F0 ?? 0.05), FB = +(globalThis.__FB ?? 0.5), FA = +(globalThis.__FA ?? 0.42), FA2 = +(globalThis.__FA2 ?? 0.3), KP = +(globalThis.__KP ?? 0.01), KW = +(globalThis.__KW ?? 0.09);
     const BS = 0.045, SHIFT = 18, GL = 0.006;   // how far the rider's weight slides fore/aft, and how much direct ground lean torque is left
     const HEAD = { x: -2, y: -62 };   // the rider's weight: a little high, and it slides fore/aft with the lean (the head itself is checked separately)
@@ -155,7 +177,7 @@ window.Game.Trail = (function () {
         // body english: on the ground the robot shifts its own weight against a wheelie or a nose-dive, like a real rider
         let body = lean;
         if (!air && alive && !S.kid) {
-          const sl = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60);
+          const sl = Math.atan2(groundY(md.x + 30, md.y) - groundY(md.x - 30, md.y), 60);
           if (isFinite(sl)) {
             let err = sl - angle(); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
             const e = Math.abs(err) < 0.2 ? 0 : err - Math.sign(err) * 0.2;
@@ -166,7 +188,7 @@ window.Game.Trail = (function () {
         if (Math.abs(body) > 0.05) { target = body * (air ? 0.038 : GL); gain = air ? 0.045 : 0.026; }
         else if (S.kid && alive) {
           // kid mode: gently line the bike up with the ground below
-          const gx = md.x, sl = Math.atan2(groundY(gx + 30) - groundY(gx - 30), 60);
+          const gx = md.x, sl = Math.atan2(groundY(gx + 30, md.y) - groundY(gx - 30, md.y), 60);
           const want = isFinite(sl) ? sl * (air ? 0.7 : 1) : 0;
           let err = want - angle(); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
           target = Math.max(-0.03, Math.min(0.03, err * 0.06)); gain = air ? 0.06 : 0.02;
@@ -174,7 +196,7 @@ window.Game.Trail = (function () {
         let dw = target !== null ? (target - w) * gain : 0;
         // throttle torque lifts the front end (gravity pulls it back down); a fresh stab of gas pops it; leaning back adds to it
         if (alive && gas && S.contact[0]) {
-          const sl = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60), up = isFinite(sl) ? sl - angle() : 0;
+          const sl = Math.atan2(groundY(md.x + 30, md.y) - groundY(md.x - 30, md.y), 60), up = isFinite(sl) ? sl - angle() : 0;
           const fade = Math.max(0, Math.min(1, 1 - up / FADE));   // past the balance point the throttle stops lifting it further
           // how high the front wants to ride: gas, how hard you're accelerating, and where your weight is
           const wb = -S.body;   // +1 = weight all the way back, -1 = all the way forward
@@ -183,7 +205,7 @@ window.Game.Trail = (function () {
         }
         // a heavy bike: rotation settles on its own unless you're steering it
         dw -= w * (air ? (Math.abs(lean) < 0.05 ? 0.006 : 0) : (Math.abs(lean) < 0.05 ? 0.03 : 0.02));
-        if (S.kid && alive && !air) { const a = angle(), gs = Math.atan2(groundY(md.x + 30) - groundY(md.x - 30), 60); if (Math.abs(a - gs) > 0.9) dw = ((gs - a) * 0.05 - w) * 0.2; }
+        if (S.kid && alive && !air) { const a = angle(), gs = Math.atan2(groundY(md.x + 30, md.y) - groundY(md.x - 30, md.y), 60); if (Math.abs(a - gs) > 0.9) dw = ((gs - a) * 0.05 - w) * 0.2; }
         S.accS += (Math.min(1, S.drive / ACC) - S.accS) * 0.05; S.drive = 0;
         if (dw) {
           for (const q of S.p) { const rx = q.x - cx, ry = q.y - cy; q.px -= -ry * dw; q.py -= rx * dw; }
@@ -492,6 +514,33 @@ window.Game.Trail = (function () {
       for (let k = 0; k < 4; k++) { ctx.fillStyle = k % 2 ? '#fff' : '#ff3d00'; ctx.beginPath(); ctx.moveTo(-k * 7, -5 + k * 0.8); ctx.lineTo(-k * 7 - 7, -4.2 + k * 0.8); ctx.lineTo(-k * 7 - 7, 4.2 - k * 0.8); ctx.lineTo(-k * 7, 5 - k * 0.8); ctx.fill(); }
       ctx.restore();
     }
+    if (M.secret) drawSecret(t);
+  }
+  function drawSecret(t) {
+    const S = M.secret, P = S.pts, ky = world.groundY(S.kick);
+    // two scraggly bushes hide the kicker at the top of the climb
+    [[-60, 1], [-18, 0.8]].forEach(([dx, k]) => { const bx = S.kick + dx, by = world.groundY(bx); ctx.fillStyle = '#2e4a1c'; for (let j = 0; j < 4; j++) { ctx.beginPath(); ctx.arc(bx + (j - 1.5) * 9 * k, by - 8 - (j % 2) * 6 * k, 11 * k, 0, 7); ctx.fill(); } ctx.fillStyle = '#4a6b2a'; ctx.beginPath(); ctx.arc(bx, by - 16 * k, 7 * k, 0, 7); ctx.fill(); });
+    // the shelf: a mossy slab of rock with dripping crystals underneath
+    ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
+    for (const [x, y] of P) ctx.lineTo(x, y);
+    for (let i = P.length - 1; i >= 0; i--) { const [x, y] = P[i], th = 26 + 34 * Math.sin(Math.PI * i / (P.length - 1)) + (i % 3) * 9; ctx.lineTo(x + (i % 2 ? 4 : -4), y + th); }
+    ctx.closePath();
+    const lg = ctx.createLinearGradient(0, S.pts[0][1] - 80, 0, S.pts[0][1] + 90); lg.addColorStop(0, '#4a3326'); lg.addColorStop(1, '#1a0f0a');
+    ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = '#120a06'; ctx.lineWidth = 2; ctx.stroke();
+    for (let i = 3; i < P.length - 2; i += 4) { const [x, y] = P[i], th = 30 + 30 * Math.sin(Math.PI * i / (P.length - 1)); ctx.fillStyle = i % 8 ? '#7c4dff' : '#18ffff'; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.moveTo(x - 5, y + th - 6); ctx.lineTo(x, y + th + 16 + (i % 5) * 3); ctx.lineTo(x + 5, y + th - 6); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#6b8f3a'; ctx.lineWidth = 7; ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y + 3) : ctx.moveTo(x, y + 3)); ctx.stroke();
+    ctx.strokeStyle = '#a5d66b'; ctx.lineWidth = 2; ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    // spare parts: first robot to touch one gets it
+    for (const g of M.gears) {
+      if (g.got) continue;
+      const bob = Math.sin(t * 0.08 + g.x) * 4;
+      ctx.save(); ctx.translate(g.x, g.y + bob); ctx.rotate(t * 0.05);
+      ctx.fillStyle = '#ffd740'; ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, r = k % 2 ? 9 : 12; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5d4037'; ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
   }
   function windStrength(t) { return 0.5 + 0.5 * Math.sin(t * 0.021) * Math.sin(t * 0.0073 + 1); }
 
@@ -651,7 +700,7 @@ window.Game.Trail = (function () {
   function updateDebris(r) {
     for (const d of r.debris) {
       d.vy += 0.3; d.x += d.vx; d.y += d.vy; d.a += d.va;
-      const gy = world.groundY(d.x);
+      const gy = world.groundY(d.x, d.y - 30);
       if (isFinite(gy) && d.y > gy - 4 && d.y < gy + 40) { d.y = gy - 4; d.vy *= -0.4; d.vx *= 0.75; d.va *= 0.7; }
     }
   }
@@ -689,14 +738,17 @@ window.Game.Trail = (function () {
   }
   function cpuInput(r) {
     const s = r.sim, m = s.mid(), air = !s.contact[0] && !s.contact[1];
-    const sl = Math.atan2(world.groundY(m.x + 40) - world.groundY(m.x - 40), 80);
+    const sl = Math.atan2(world.groundY(m.x + 40, m.y) - world.groundY(m.x - 40, m.y), 80);
     let want = isFinite(sl) ? sl : 0;
     if (air) want = Math.max(-0.4, Math.min(0.5, want * 0.6 + 0.1));
     // judge wheelies against the slope under the back wheel (sampling ahead would see a jump's gap as a drop and cut the gas at the lip)
-    const [R, F] = s.p, gR = world.groundY(R.x), gF = world.groundY(F.x), n = s.normals[0];
+    const [R, F] = s.p, gR = world.groundY(R.x, R.y), gF = world.groundY(F.x, F.y), n = s.normals[0];
     let under = isFinite(gR) && isFinite(gF) && gF - F.y < 80 ? Math.atan2(gF - gR, F.x - R.x) : (s.contact[0] && n ? Math.atan2(n[0], -n[1]) : (isFinite(sl) ? sl : 0));
     const up = under - s.angle(), stalled = s.speed < 1.5;
     const lean = Math.max(-1, Math.min(1, (want - s.angle()) * r.skill + r.bias));
+    // CPUs don't know the secret: they roll gently over the hidden kicker and stay on the main trail
+    const sec = M.secret, nearKick = sec && m.x > sec.kick - 170 && m.x < sec.kick + 10 && m.y > sec.kick * 0 - 400;
+    if (nearKick) return { gas: s.speed > 4 ? 0 : 1, brake: s.speed > 6 ? 0.6 : 0, lean: Math.max(lean, 0.3), reset: false };
     return { gas: (!air && up > 0.35 && !stalled) ? 0 : 1, brake: 0, lean, reset: false };
   }
 
@@ -709,6 +761,7 @@ window.Game.Trail = (function () {
     return r;
   }
   function start(nw) {
+    M.gears.forEach(g => { g.got = null; });
     nextWave = nw; active = true; T = 0; phase = 'ride'; firstFinishT = 0; resultsT = 0; order = []; parts = []; popups = [];
     enemies = []; projectiles = []; powerups = []; barrels = []; pitGaps = []; floorTraps = []; droppedLimbs = []; incomingMissiles = [];
     missileTimer = 9999;
@@ -744,6 +797,7 @@ window.Game.Trail = (function () {
     if (window.Game.Sound) window.Game.Sound.slam();
   }
 
+  function award(r, pts) { teamScore += pts; r.p.points = (r.p.points || 0) + pts; }
   function pop(text, col, life = 70, size = 1) { popups.push({ text, col, life, max: life, size }); if (popups.length > 4) popups.shift(); }
   const ordinal = n => n + (n === 1 ? 'ST' : n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH');
 
@@ -784,6 +838,19 @@ window.Game.Trail = (function () {
         }
       }
       if (r.sim.crashed) updateDebris(r);
+      if (M.secret && !r.sim.crashed) {
+        if (!r.secret && r.sim.onSurf.includes('secret')) {
+          r.secret = true; award(r, 250);
+          pop(`${r.p.label} FOUND THE SECRET ROUTE! +250`, '#76ff03', 110, 0.95);
+          if (window.Game.Sound) window.Game.Sound.powerup();
+        }
+        const m = r.sim.mid();
+        for (const g of M.gears) if (!g.got && Math.hypot(g.x - m.x, g.y - (m.y - 22)) < 46) {
+          g.got = r; r.gears = (r.gears || 0) + 1; award(r, 50);
+          for (let k = 0; k < 10; k++) parts.push({ x: g.x, y: g.y, vx: (Math.random() - 0.5) * 5, vy: -Math.random() * 4, life: 26, max: 26, col: '#ffd740', sz: 2.5, g: 0.15 });
+          if (window.Game.Sound && window.Game.Sound.melee) window.Game.Sound.melee();
+        }
+      }
       // dust off the back wheel
       const [R] = r.sim.p;
       if (r.sim.contact[0] && r.sim.speed > 3 && Math.random() < 0.35) puff(R.x - 10, R.y + 16, r.sim.onSurf[0] === 'road' ? 'rgba(160,160,170,0.5)' : (r.sim.onSurf[0] === 'grave' ? 'rgba(150,110,200,0.5)' : 'rgba(170,110,70,0.55)'), 1, 1, 0.8, 30, 5);
@@ -887,7 +954,8 @@ window.Game.Trail = (function () {
       ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.fillText(r.p.label, x + 90, yy);
       ctx.fillStyle = '#9fb0c8'; ctx.font = 'bold 13px monospace';
       ctx.fillText(r.dnf ? 'STILL RIDING' : `${(r.time / 60).toFixed(2)}s`, x + 210, yy);
-      ctx.fillText(`${r.sim.faults} FAULT${r.sim.faults === 1 ? '' : 'S'} · ${r.sim.flips} FLIP${r.sim.flips === 1 ? '' : 'S'}`, x + 320, yy);
+      ctx.fillText(`${r.sim.faults} FAULT${r.sim.faults === 1 ? '' : 'S'} · ${r.sim.flips} FLIP${r.sim.flips === 1 ? '' : 'S'}`, x + 300, yy);
+      if (r.secret) { ctx.fillStyle = '#76ff03'; ctx.fillText(`SECRET! ⚙${r.gears || 0}`, x + 300, yy + 15); }
       ctx.textAlign = 'right'; ctx.fillStyle = '#76ff03'; ctx.fillText(`+${r.bonus}`, x + w - 20, yy);
     });
     ctx.globalAlpha = 1;
