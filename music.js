@@ -1,6 +1,8 @@
 // =========================================================
-// MUSIC.JS - PROCEDURAL SYNTHWAVE SOUNDTRACK (no mp3 needed)
+// MUSIC.JS - PROCEDURAL SOUNDTRACK (no mp3 needed)
 // One track per stage: 0 = Neon City, 1 = Scrapyard Foundry, 2 = Orbital Station
+// Tracks with `song:` are full arranged songs from music-songs.js (intro, verse, chorus, breakdown);
+// the rest are the original loop tracks below.
 // =========================================================
 
 window.Game.Music = (function () {
@@ -8,6 +10,7 @@ window.Game.Music = (function () {
   let playing = false, muted = false, timerId = null;
   let track = 0, step = 0, nextTime = 0;
   let gongSteps = 0, gongIdx = 0;
+  let songE = null, songBus = null, songBar = 0;           // arranged-song player state
 
   // The original Spare Parts Smash drum & gong beat (by the game's creator), used as a boss-entrance stinger
   const GONG = {
@@ -22,18 +25,15 @@ window.Game.Music = (function () {
     { // NEON CITY - classic outrun, A minor
       bpm: 104, chords: [[57, 'm'], [53, 'M'], [48, 'M'], [55, 'M']],
       lead: [4, -1, -1, 3, -1, -1, 2, -1, 3, -1, 4, -1, 2, -1, 1, -1],
-      arp: [0, 1, 2, 3, 2, 1, 0, 1], drums: 'drive', leadWave: 'sawtooth', cutoff: 1500
+      arp: [0, 1, 2, 3, 2, 1, 0, 1], drums: 'drive', leadWave: 'sawtooth', cutoff: 1500,
+      leadUp: 12   // melody one octave lower than the other tracks (it was shrill at the finish)
     },
     { // SCRAPYARD FOUNDRY - darker, harder, D minor
       bpm: 118, chords: [[50, 'm'], [46, 'M'], [43, 'm'], [45, 'M']],
       lead: [0, -1, 0, 2, -1, 3, -1, 2, 0, -1, -1, 1, 2, -1, 1, 0],
       arp: [0, 2, 0, 3, 0, 2, 0, 1], drums: 'heavy', leadWave: 'square', cutoff: 1100
     },
-    { // ORBITAL STATION - dreamy, wide, E minor
-      bpm: 92, chords: [[52, 'm'], [48, 'M'], [55, 'M'], [50, 'M']],
-      lead: [2, -1, -1, -1, 3, -1, 4, -1, -1, -1, 3, -1, 2, -1, -1, -1],
-      arp: [0, 2, 3, 4, 3, 2, 1, 2], drums: 'chill', leadWave: 'triangle', cutoff: 2200
-    },
+    { song: 'funk' },   // ORBITAL STATION, training dojo, Orbital Ring battle: ARCADE FUNK
     { // NEON HIGHWAY - fast night-drive outrun, F# minor
       bpm: 126, chords: [[54, 'm'], [50, 'M'], [45, 'M'], [52, 'M']],
       lead: [4, -1, 3, -1, 2, -1, 3, 4, -1, -1, 4, -1, 3, 2, 1, -1],
@@ -49,28 +49,18 @@ window.Game.Music = (function () {
       lead: [4, -1, -1, -1, -1, -1, 3, -1, 2, -1, -1, -1, 3, -1, -1, -1],
       arp: [0, 2, 4, 2, 3, 2, 4, 1], drums: 'chill', leadWave: 'triangle', cutoff: 2600
     },
-    { // ROBOT FACTORY LINE - industrial, E minor
-      bpm: 128, chords: [[52, 'm'], [48, 'M'], [50, 'M'], [47, 'M']],
-      lead: [0, 0, -1, 2, -1, 0, 3, -1, 0, 0, -1, 2, -1, 4, 3, -1],
-      arp: [0, 0, 2, 0, 3, 0, 2, 1], drums: 'heavy', leadWave: 'square', cutoff: 900
-    },
+    { song: 'scrap' },  // ROBOT FACTORY LINE, Crusher Factory battle: SCRAPYARD GROOVE
     { // TITLE THEME - heroic, G major
       bpm: 100, chords: [[55, 'M'], [52, 'm'], [48, 'M'], [50, 'M']],
       lead: [2, -1, -1, 3, 4, -1, 3, -1, 2, -1, 1, -1, 0, -1, -1, -1],
       arp: [0, 2, 1, 3, 2, 4, 3, 2], drums: 'drive', leadWave: 'sawtooth', cutoff: 2000
     },
-    { // JETPACK FLIGHT - soaring, A major
-      bpm: 132, chords: [[57, 'M'], [52, 'M'], [54, 'm'], [50, 'M']],
-      lead: [0, 2, 4, -1, 3, -1, 2, -1, 4, -1, 3, 2, 3, -1, -1, -1],
-      arp: [0, 1, 2, 4, 2, 1, 3, 4], drums: 'drive', leadWave: 'triangle', cutoff: 2400
-    },
-    { // THE CORTEX - menacing, D minor
-      bpm: 118, chords: [[50, 'm'], [46, 'M'], [48, 'M'], [45, 'M']],
-      lead: [4, -1, 3, -1, 2, -1, 1, 2, 0, -1, -1, 1, 2, -1, 4, -1],
-      arp: [0, 2, 0, 3, 0, 2, 4, 2], drums: 'heavy', leadWave: 'sawtooth', cutoff: 1100
-    }
+    { song: 'drive' },  // JETPACK FLIGHT: MIDNIGHT DRIVE
+    { song: 'boss' }    // CORTEX CORE level + the Cortex boss: BRAIN DRAIN
   ];
-  const NAMES = ['NEON NIGHTS', 'RUST & EMBERS', 'ORBIT OF STEEL', 'MIDNIGHT HIGHWAY', 'GAME OVER FOREVER', 'AURORA DRIFT', 'ASSEMBLY LINE', 'SPARE PARTS SMASH (TITLE)', 'SKY RUN', 'BRAIN DRAIN (THE CORTEX)'];
+  const NAMES = ['NEON NIGHTS', 'RUST & EMBERS', 'ARCADE FUNK', 'MIDNIGHT HIGHWAY', 'GAME OVER FOREVER', 'AURORA DRIFT', 'SCRAPYARD GROOVE', 'SPARE PARTS SMASH (TITLE)', 'MIDNIGHT DRIVE', 'BRAIN DRAIN (THE CORTEX)'];
+  const songOf = i => { const t = TRACKS[i]; return t && t.song && window.MusicSongs ? window.MusicSongs.SONGS.find(s => s.id === t.song) : null; };
+  const bpmOf = i => { const s = songOf(i); return s ? s.bpm : (TRACKS[i].bpm || 110); };
 
   // ---- mood engine: tempo + layers follow the action ----
   let mood = 'normal', moodCheck = 0, tempoMult = 1;
@@ -222,7 +212,7 @@ window.Game.Music = (function () {
       const li = tr.lead[pos];
       if (li >= 0) {
         let len = 1; while (pos + len < 16 && tr.lead[pos + len] === -1 && len < 4) len++;
-        const n = tones[li] + 24 + ((bar % 8 >= 4 && li < 3) ? 0 : 0);
+        const n = tones[li] + (tr.leadUp ?? 24);
         voice(tr.leadWave, mtof(n), t, sixteenth * len * 0.95, 0.06, 2600, { vibrato: len > 1, echo: true, attack: 0.02, release: 0.15 });
         voice('sawtooth', mtof(n), t, sixteenth * len * 0.95, 0.025, 1800, { detune: 7, attack: 0.02, release: 0.15 });
       }
@@ -265,8 +255,26 @@ window.Game.Music = (function () {
     }
   }
 
+  // Arranged songs: one bar at a time, looping past the intro; when a boss shows up (or overdrive)
+  // the music jumps to the chorus at the next 4-bar phrase and keeps it going while the fight lasts
+  function songScheduler(song) {
+    while (nextTime < ctx.currentTime + 0.35) {
+      mood = readMood();
+      const target = (MOOD_TEMPO[mood] || 1) * pace() * zoneTempo();
+      tempoMult += (target - tempoMult) * 0.6;                       // same glide as the loop tracks, per bar
+      const hot = mood === 'boss' || mood === 'overdrive';
+      if (hot && (songBar < song.hot || songBar >= song.hot + 8) && (songBar - song.loop[0]) % 4 === 0) songBar = song.hot;
+      const bpm = song.bpm * tempoMult;
+      try { song.play(songBar, window.MusicSongs.stepTimer(song, nextTime, bpm), songE); } catch (e) { console.error(e); }
+      nextTime += 60 / bpm * 4;
+      if (++songBar >= song.loop[1]) songBar = song.loop[0];
+    }
+  }
+
   function scheduler() {
     if (!playing) return;
+    const song = gongSteps > 0 ? null : songOf(track);
+    if (song) { songScheduler(song); return; }
     while (nextTime < ctx.currentTime + 0.35) {   // queue a bit further ahead so short hiccups don't leave gaps
       if (gongSteps > 0) {
         playGongStep(gongIdx % 16, nextTime);
@@ -278,7 +286,7 @@ window.Game.Music = (function () {
       if (++moodCheck % 16 === 0) mood = readMood();
       tempoMult += ((MOOD_TEMPO[mood] || 1) * pace() * zoneTempo() - tempoMult) * 0.06;   // glide to the new tempo
       playStep(step, nextTime);
-      nextTime += 60 / (TRACKS[track].bpm * tempoMult) / 4;
+      nextTime += 60 / (bpmOf(track) * tempoMult) / 4;
       step++;
     }
   }
@@ -288,23 +296,39 @@ window.Game.Music = (function () {
     if (ctx.state === 'suspended') ctx.resume();
     const want = Math.max(0, Math.min(TRACKS.length - 1, trackIdx ?? track));
     if (playing && want === track) return;
-    track = want; step = 0;
+    track = want; step = 0; songBar = 0;
+    fadeSong();
+    const song = songOf(track);
+    if (song) {   // fresh engine on its own bus, so switching tracks can fade the old one out
+      songBus = ctx.createGain(); songBus.gain.value = song.gain || 1; songBus.connect(ctx.destination);
+      songE = window.MusicSongs.makeEngine(ctx, songBus, LITE);
+      songE.setDelay(60 / song.bpm * 0.75);
+    }
     if (typeof addPopup === 'function' && window.Game.mode !== 'hangar') addPopup((typeof cameraX === 'number' ? cameraX : 0) + 480, 128, `♪ NOW PLAYING: ${NAMES[track] || ''}`, '#b388ff');
     window.Game.nowPlaying = NAMES[track] || '';
-    delaySend._delay.delayTime.value = (60 / TRACKS[track].bpm) * 0.75; // dotted eighth
+    if (!song) delaySend._delay.delayTime.value = (60 / TRACKS[track].bpm) * 0.75; // dotted eighth
     nextTime = ctx.currentTime + 0.08;
     playing = true;
     if (!timerId) timerId = setInterval(scheduler, 25);
   }
 
+  function fadeSong() {
+    if (!songBus) return;
+    const g = songBus, now = ctx.currentTime;
+    g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0, now + 0.3);
+    setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 2600);
+    songBus = null; songE = null;
+  }
+
   function stop() {
     playing = false;
+    if (ctx) fadeSong();
     if (timerId) { clearInterval(timerId); timerId = null; }
   }
 
   // Play the gong beat for a few bars, then drop back into the synthwave
   function gongStinger(bars = 4) {
-    if (muted || !playing) return;
+    if (muted || !playing || songOf(track)) return;   // the arranged songs jump to their chorus instead
     gongSteps = bars * 16; gongIdx = 0;
   }
 

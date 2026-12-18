@@ -210,7 +210,7 @@ function setupLevel(waveNum) {
   addPopup(canvas.width / 2, 185, `LEVEL ${waveNum} // ${stageNames[stg]}`, '#00e5ff');
   if (window.Game.Props) window.Game.Props.setup(stg, false);
   if (window.Game.Levels) window.Game.Levels.setup(stg, levelWidth);
-  if (window.Game.Sound) window.Game.Sound.startMusic(stg === 8 ? 5 : stg);
+  if (window.Game.Sound) window.Game.Sound.startMusic(stg === 8 ? 5 : stg === 7 ? 9 : stg);   // Cortex Core level gets Brain Drain, not the title theme
   spawnZoneEnemies(0);
 }
 
