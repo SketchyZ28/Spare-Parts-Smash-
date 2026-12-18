@@ -97,9 +97,11 @@ window.Game.Ultimate = (function () {
     if (core.life <= 0) { addPopup(core.x, core.y - 120, 'CORE ESCAPED!', '#ff4fd8'); core = null; coreTimer = 60 * 25; return; }
     // specials and held saws chew on it too
     squad.forEach(f => {
-      if (!alive(f) || f.ultReady) return;
+      // the core can get smashed by an earlier robot in this same loop -> stop once it's gone
+      if (!core || !alive(f) || f.ultReady) return;
       const dx = core.x - f.x, dy = core.y - f.y;
       if (f.usingSpecial && Math.abs(dx) < 130 && Math.abs(dy) < 70) hitCore(f, 1);
+      if (!core) return;
       if ((f.sawT || 0) > 0 && Math.sign(dx) === (f.facing || 1) && Math.abs(dx) < 100 && Math.abs(dy) < 45 && core && core.t % 8 === 0) hitCore(f, 1);
       // CPUs go after the core when it's close
       if (f.isCpu && core && !f.carrying && !(f.stunned > 0) && !(f.knockdownTimer > 0) && (f.z || 0) === 0 && Math.abs(dx) < 280 && Math.abs(dy) < 140) {
