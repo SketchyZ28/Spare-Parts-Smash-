@@ -39,20 +39,57 @@ window.Game.Settings = (function () {
   const baseLoop = gameLoop;
   // eslint-disable-next-line no-func-assign
   // 90/120 Hz screens call this up to twice as often: keep the game to a steady 60 steps a second on any screen
-  let budget = 1, lastT = 0;
-  gameLoop = function (time) {
-    const dt = lastT ? Math.min(100, time - lastT) : 16.7; lastT = time;
-    budget = Math.min(2, budget + dt * 0.06);
-    if (budget < 0.92) { requestAnimationFrame(gameLoop); return; }
-    budget = Math.max(0, budget - 1);
+  // Slow PCs: when the screen can't keep up, run the missed game steps without drawing them (into a do-nothing
+  // canvas) so the game keeps full speed and only the picture gets choppier. FAST graphics also draws only every
+  // other step (30 fps on screen, game still 60 steps a second) and turns off the glow effects.
+  let budget = 1, lastT = 0, drawTick = 0;
+  const realRaf = window.requestAnimationFrame.bind(window), noRaf = () => 0;
+  const NOOP = () => {}, GRAD = { addColorStop: NOOP };
+  const nullCtx = new Proxy({}, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === 'canvas') return canvas;
+      if (k === 'measureText') return () => ({ width: 0 });
+      if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createConicGradient' || k === 'createPattern') return () => GRAD;
+      if (k === 'getImageData') return () => ({ data: new Uint8ClampedArray(4) });
+      if (k === 'isPointInPath' || k === 'isPointInStroke') return () => false;
+      if (k === 'getTransform') return () => new DOMMatrix();
+      return NOOP;
+    },
+    set(t, k, v) { t[k] = v; return true; }
+  });
+  function oneStep(time, draw) {
     let p = (window.Game.mode === 'arena' || window.Game.mode === 'battle') && !isPaused ? s.pace : 1;
     if (window.Game.slowMoT > 0 && !isPaused) { window.Game.slowMoT--; p *= 0.3; }   // limb-rip slow-mo beat
     acc += p;
-    if (acc < 1) { requestAnimationFrame(gameLoop); return; }
+    if (acc < 1) return false;
     acc -= 1;
-    baseLoop(time);
+    if (draw) baseLoop(time);
+    else {
+      const real = ctx; ctx = nullCtx; window.requestAnimationFrame = noRaf;
+      try { baseLoop(time); } finally { ctx = real; window.requestAnimationFrame = realRaf; }
+    }
     afterFrame();
+    return true;
+  }
+  gameLoop = function (time) {
+    const dt = lastT ? Math.min(100, time - lastT) : 16.7; lastT = time;
+    budget = Math.min(4, budget + dt * 0.06);
+    if (budget < 0.92) { requestAnimationFrame(gameLoop); return; }
+    let steps = Math.max(1, Math.min(3, Math.floor(budget + 0.08)));
+    budget = Math.max(0, budget - steps);
+    // FAST graphics: on 60 Hz screens draw every other step (the skipped one still runs, just undrawn)
+    if (s.gfx === 'FAST' && steps === 1 && !isPaused && window.Game.mode !== 'hangar' && (drawTick++ & 1) === 0) { oneStep(time, false); requestAnimationFrame(gameLoop); return; }
+    for (let i = 0; i < steps - 1; i++) oneStep(time, false);
+    if (!oneStep(time, true)) requestAnimationFrame(gameLoop);   // a pace-skipped step drew nothing: keep the loop going
   };
+  // FAST graphics also drops the glow (shadow blur) on the game canvas
+  function applyGfx() {
+    const real = canvas.getContext('2d');
+    if (s.gfx === 'FAST') Object.defineProperty(real, 'shadowBlur', { configurable: true, get() { return 0; }, set(v) {} });
+    else delete real.shadowBlur;
+  }
+  applyGfx();
 
   // ---------- enemy toughness + hover drones on spawn ----------
   const baseSpawn = spawnZoneEnemies;
@@ -189,6 +226,7 @@ window.Game.Settings = (function () {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.preset) { s = { ...s, ...PRESETS[b.dataset.preset], preset: b.dataset.preset }; save(); render(); updateBtn(); }
         if (b.dataset.pop) { s.popText = b.dataset.pop; save(); render(); }
+        if (b.dataset.gfx) { s.gfx = b.dataset.gfx; save(); applyGfx(); render(); }
         if (b.dataset.close) modal.style.display = 'none';
       });
       modal.addEventListener('input', e => {
@@ -216,6 +254,8 @@ window.Game.Settings = (function () {
       </div>
       <div class="row"><span>STICK DEADZONE</span><input type="range" data-dz="1" min="0.15" max="0.55" step="0.05" value="${s.deadzone ?? 0.3}"><b>${Math.round((s.deadzone ?? 0.35) * 100)}%<small id="dzLive" style="display:block;font-size:10px;color:#9ad7ff"></small></b></div>
       <div class="note">Robot creeping on its own? Hold your stick still and watch the drift number - set the deadzone a bit above it. Light tilt = walk, full push = run.</div>
+      <div class="row"><span>GRAPHICS</span><span style="display:flex;gap:6px">${['FULL', 'FAST'].map(m => `<button class="cyberBtn" data-gfx="${m}" style="padding:6px 10px;font-size:11px;${(s.gfx || 'FULL') === m ? 'background:#00e5ff;color:#05030d;' : ''}">${m}</button>`).join('')}</span><b>${(s.gfx || 'FULL') === 'FAST' ? 'no glow, 30 fps picture' : 'all effects'}</b></div>
+      <div class="note">Old or slow computer? FAST draws half as often and skips the glow effects. Either way the game keeps full speed even if the picture gets choppy.</div>
       <div class="row"><span>POP-UP TEXT</span><span style="display:flex;gap:6px">${['FULL', 'TIDY', 'MINIMAL'].map(m => `<button class="cyberBtn" data-pop="${m}" style="padding:6px 10px;font-size:11px;${s.popText === m ? 'background:#00e5ff;color:#05030d;' : ''}">${m}</button>`).join('')}</span><b>${{ FULL: 'every message', TIDY: 'combined, less spam', MINIMAL: 'big moments only' }[s.popText] || ''}</b></div>
       <div class="note">GAME PACE slows the whole game and the music together — great for little players. These apply to the campaign; Stadium Battle has its own CPU levels.</div>
       <div class="foot"><button class="cyberBtn" data-close="1" style="border-color:#00e676;color:#00e676">DONE</button></div>`;
