@@ -414,6 +414,15 @@ function drawCyborg(c, time, scale = 1, isPreview = false) {
   ctx.beginPath();
   ctx.ellipse(screenX, c.y, 25 * s * shadowScale, 8 * s * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
+  // players get a glow ring in their colour under their feet, so you can tell the squad apart at a glance
+  if (c.isSquad && !isPreview && c.neonColor && (c.hp > 0 || c.downed)) {
+    const rx = 31 * s * shadowScale, ry = 10.5 * s * shadowScale;
+    ctx.globalAlpha = 0.3; ctx.fillStyle = c.neonColor;
+    ctx.beginPath(); ctx.ellipse(screenX, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = c.neonColor; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(screenX, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
 
   const isLegless = c.legId === 'ripped';
   const isSomersault = (c.somersaultTimer || 0) > 0;

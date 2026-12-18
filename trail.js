@@ -92,7 +92,7 @@ window.Game.Trail = (function () {
       const lp = [], ls = [], L0 = kx + +(globalThis.__L0 ?? 240), L1 = kx + 985, LIP = +(globalThis.__LIP ?? 20), TOP = +(globalThis.__TOP ?? -75);
       for (let lx = L0; lx <= L1; lx += 20) {
         const k = (lx - L0) / (L1 - L0), up = Math.min(1, (lx - L0) / 320);
-        lp.push([lx, ky + LIP + (TOP - LIP) * (1 - Math.cos(Math.PI * up)) / 2 + 5 * Math.sin(k * 17) * up + (k > 0.92 ? (k - 0.92) * 150 : 0)]);
+        lp.push([lx, ky + LIP + (TOP - LIP) * (1 - Math.cos(Math.PI * up)) / 2 + 5 * Math.sin(k * 17) * up - (k > 0.88 ? 16 * Math.sin(Math.PI / 2 * Math.min(1, (k - 0.88) / 0.12)) : 0)]);   // a little lip at the end so you leave it level and land on the long downhill
         ls.push('secret');
       }
       ls.pop();
@@ -102,7 +102,7 @@ window.Game.Trail = (function () {
       for (let gx = L0 + 50; gx < L1 - 20; gx += 64) { const i = Math.round((gx - L0) / 20); M.gears.push({ x: gx, y: lp[Math.min(lp.length - 1, i)][1] - 34 }); }
     }
     // windy waterfall gap #2
-    ramp(190, -64, 'dirt'); gap(235, 360, 120, true); slope(360, 150, 'dirt'); flat(160, 'dirt');
+    ramp(190, -64, 'dirt'); gap(235, 360, 120, true); slope(640, 250, 'dirt'); flat(160, 'dirt');
     cp();
     hills(520, 42, 1.5, 'dirt'); flat(80, 'dirt');
     // last climb, then the cliff drop into the graveyard
@@ -281,7 +281,7 @@ window.Game.Trail = (function () {
       {
         const c = closest(H.x, H.y);
         if (c.s && c.d < H.r) {
-          if (S.kid || !alive) { const nx = (H.x - c.x) / (c.d || 1), ny = (H.y - c.y) / (c.d || 1); H.x = c.x + nx * H.r; H.y = c.y + ny * H.r; H.px = H.x; H.py = H.y; }
+          if (S.kid || !alive || c.s.layer) { const nx = (H.x - c.x) / (c.d || 1), ny = (H.y - c.y) / (c.d || 1); H.x = c.x + nx * H.r; H.y = c.y + ny * H.r; H.px = H.x; H.py = H.y; }
           else crash('head');
         }
       }
@@ -299,7 +299,7 @@ window.Game.Trail = (function () {
       if (!S.kid && !S.crashed && !S.finished) {
         const a = angle(), c = Math.cos(a), s = Math.sin(a), lx = 2 + S.body * 14, ly = -73;
         const hx = md.x + lx * c - ly * s, hy = md.y + lx * s + ly * c, ch = closest(hx, hy);
-        if (ch.s && ch.d < 10) crash('head');
+        if (ch.s && ch.d < 10 && !ch.s.layer) crash('head');   // bonking the secret ledge from below just knocks you back down
       }
       S.speed = Math.hypot(md.x - (R.px + F.px) / 2, md.y - (R.py + F.py) / 2) * SUB;
       // water
@@ -658,6 +658,8 @@ window.Game.Trail = (function () {
     const crashed = !!sim.crashed, L = sim.body, air = !sim.contact[0] && !sim.contact[1], gas = sim.gas;
     const plastic = p.neonColor || '#ff6d00', neon = p.accentColor || '#00e5ff', tagCol = p.neonColor || '#00e5ff';
     ctx.save(); if (r.ghost) ctx.globalAlpha = 0.45;
+    // a shadow in the player's colour on the ground below the bike (shrinks as the bike flies higher)
+    { const gy = world.groundY(mx, my - 30); if (isFinite(gy) && gy - my < 600) { const k = Math.max(0.35, 1 - (gy - my) / 500); ctx.save(); ctx.globalAlpha *= 0.5 * k + 0.15; ctx.fillStyle = tagCol; ctx.beginPath(); ctx.ellipse(mx, gy + 2, 52 * k, 7 * k, 0, 0, 7); ctx.fill(); ctx.restore(); } }
     drawWheel(R.x, R.y + lane, 18, sim.spin[0]); drawWheel(F.x, F.y + lane, 18, sim.spin[1]);
     ctx.save(); ctx.translate(mx, my); ctx.rotate(a);
     const comp = Math.sin(t * 0.9) * (sim.speed > 1 && !air ? 0.6 : 0);
@@ -1231,7 +1233,7 @@ window.Game.Trail = (function () {
       }
       if (r.sim.crashed) updateDebris(r);
       if (M.secret && !r.sim.crashed) {
-        if (!r.secret && r.sim.onSurf.includes('secret')) {
+        if (!r.secret && [0, 1].some(i => r.sim.contact[i] && r.sim.onSurf[i] === 'secret' && r.sim.normals[i] && r.sim.normals[i][1] < -0.5)) {   // riding on top of it, not bonking it from below
           r.secret = true; award(r, 250);
           pop(`${r.p.label} FOUND THE SECRET ROUTE! +250`, '#76ff03', 110, 0.95);
           if (window.Game.Sound) window.Game.Sound.powerup();
@@ -1282,6 +1284,8 @@ window.Game.Trail = (function () {
       else if (boss.phase !== 'leap') tx = Math.max(Math.min(tx, boss.x - 60), lead.x - span * 0.86);   // let it loom in from the left
     }
     let ty = lead.y - H / SC * 0.6;
+    const high = ms.filter(m => m.x > cam.x - 50 && m.x < cam.x + span + 50).reduce((a, m) => Math.min(a, m.y), Infinity);
+    if (isFinite(high)) ty = Math.min(ty, high - 150);   // keep a rider up on a ledge in the shot
     if (boss && boss.phase === 'leap') ty = Math.min(ty, boss.y - boss.z - 330);
     cam.x += (tx - cam.x) * 0.1; cam.y += (ty - cam.y) * 0.08;
     ctx.save();

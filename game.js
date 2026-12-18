@@ -299,12 +299,13 @@ function applyFloorHazards(f) {
   if (f.legId === 'heavyTreads') return;
 
   if (window.Game.Flight && window.Game.Flight.preparing) return;   // traps power down while the squad grabs jetpacks
+  if (f.magnetImmune > 0) f.magnetImmune--;
   for (const tr of floorTraps) {
     const dist = Math.hypot(f.x - tr.x, f.y - tr.y);
-    if (tr.kind === 'magnet' && dist < 56) {
+    if (tr.kind === 'magnet' && dist < 56 && !(f.magnetImmune > 0)) {   // just broke free: a moment to walk off before it grabs again
       f.x += (tr.x - f.x) * 0.08; f.y += (tr.y - f.y) * 0.08;
       if (dist < 22 && f.magnetLock <= 0) {
-        f.magnetLock = 65; window.Game.Sound.trapZap();
+        f.magnetLock = 45; f.magnetTrap = tr; window.Game.Sound.trapZap();
         addPopup(f.x, f.y - 88, 'MAGNETIZED! MASH JUMP!', '#00e5ff');
       }
     } else if (tr.kind === 'grinder' && dist < 28 && f.hitFlash <= 0) {
@@ -468,7 +469,17 @@ function updateSquad() {
       if (inp.overdrive && window.Game.mode !== 'battle') triggerSquadOverdrive(p);
       const easySp = window.Game.Settings && window.Game.Settings.get().easySpecial && ((inp.attack && inp.jumpHeld) || (inp.jump && inp.attackHeld));
       if ((inp.special || easySp) && window.Game.Specials) window.Game.Specials.trigger(p);
-      if (p.magnetLock > 0) { p.magnetLock--; if (inp.jump) p.magnetLock -= 22; return; }
+      if (p.magnetLock > 0) {
+        p.magnetLock--; if (inp.jump || inp.attack) p.magnetLock -= 18;   // mash jump (or attack) to break free
+        if (p.magnetLock <= 0) {
+          p.magnetImmune = 80; p.magnetLock = 0;
+          const tr = p.magnetTrap, ang = tr ? Math.atan2(p.y - tr.y, p.x - tr.x || 0.01) : 0;
+          if (tr) { p.x = tr.x + Math.cos(ang) * 30; p.y = tr.y + Math.sin(ang) * 30; }
+          p.vz = Math.max(p.vz || 0, 7);
+          addPopup(p.x, p.y - 95, 'BROKE FREE!', '#76ff03');
+        }
+        return;
+      }
 
       let ix = inp.mx; let iy = inp.my;
       const partsMenu = window.Game.Parts ? window.Game.Parts.handle(p, inp) : null;   // parts menu open: D-pad picks, stick still walks
@@ -492,12 +503,14 @@ function updateSquad() {
       p.crouching = !!inp.crouch && p.z === 0 && !p.carrying && !p.carryingItem && !isLegless;
 
       const dirNow = ix > 0.4 ? 1 : (ix < -0.4 ? -1 : 0);
+      // moonwalk: TRIPLE-tap a direction (a double tap was too easy to hit by accident)
       if (dirNow !== 0 && p.lastDir === 0) {
-        if (p.tapDir === dirNow && (p.tapTimer || 0) > 0) {
-          p.moonwalk = !p.moonwalk;
+        p.tapCount = p.tapDir === dirNow && (p.tapTimer || 0) > 0 ? (p.tapCount || 1) + 1 : 1;
+        if (p.tapCount >= 3) {
+          p.moonwalk = !p.moonwalk; p.tapCount = 0;
           addPopup(p.x, p.y - 95, p.moonwalk ? 'MOONWALK!' : 'NORMAL WALK', '#ff4081');
         }
-        p.tapDir = dirNow; p.tapTimer = 16;
+        p.tapDir = dirNow; p.tapTimer = 18;
       }
       if ((p.tapTimer || 0) > 0) p.tapTimer--;
       p.lastDir = dirNow;
