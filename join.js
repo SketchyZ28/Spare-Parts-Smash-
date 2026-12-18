@@ -79,7 +79,7 @@ window.Game.Join = (function () {
 
   function openJoin() {
     const ov = ensureUi(); if (!ov) return;
-    open = true; window.Game.joinOpen = true; isPaused = true;
+    open = true; window.Game.joinOpen = true; window.Game.joinOpenedAt = performance.now(); isPaused = true;
     // show each slot's current robot (parts may have been swapped mid-level)
     if (window.renderHangarCards) window.renderHangarCards();
     ov.classList.add('joinMode'); ov.style.display = 'flex';
@@ -123,11 +123,38 @@ window.Game.Join = (function () {
     addPopup(cameraX + canvas.width / 2, 200, "LET'S GO!", '#00e676');
   }
 
+  // ---------- leaving: BAIL FROM SQUAD (pause menu) ----------
+  function bail(slot) {
+    const f = squad.find(q => q.slot === slot);
+    if (!f) return { ok: false, why: `P${slot + 1} ISN'T IN THE SQUAD` };
+    const humansLeft = squad.filter(q => q !== f && q.slot >= 0 && !q.isCpu).length;
+    if (!f.isCpu && humansLeft === 0) return { ok: false, why: "YOU'RE THE LAST PLAYER — PICK QUIT TO HANGAR INSTEAD" };
+    const offIdx = cat().modes.indexOf('OFF');
+    if (window.Game.SquadSlots[slot] && offIdx >= 0) window.Game.SquadSlots[slot].modeIdx = offIdx;
+    keysUsed[slot] = false;
+    if (f.ridingTarget) { f.ridingTarget.headRider = null; f.ridingTarget = null; }
+    if (f.headRider) { f.headRider.ridingTarget = null; f.headRider = null; }
+    squad.forEach(q => { if (q.carrying === f) q.carrying = null; });
+    addSparks(f.x, f.y - (f.z || 0) - 50, f.neonColor || '#00e5ff', 26);
+    addPopup(f.x, f.y - (f.z || 0) - 120, `${f.label} BAILED! SEE YA!`, f.neonColor || '#ffd740');
+    if (window.Game.Sound && window.Game.Sound.jump) window.Game.Sound.jump();
+    squad.splice(squad.indexOf(f), 1);
+    return { ok: true };
+  }
+  // a player who bailed (slot OFF) can press START on their controller to come back: opens robot select
+  function rejoin(i) {
+    if (!inMatch() || open || slotMode(i) !== 'OFF') return false;
+    const st = window.Game.readSlotInput ? window.Game.readSlotInput(i) : null;
+    if (!(st && st.hasPad)) return false;
+    window.Game.SquadSlots[i].modeIdx = cat().modes.indexOf('HUMAN');
+    openJoin(); return true;
+  }
+
   // run alongside the game every frame
   const baseUpd = updateSquad;
   // eslint-disable-next-line no-func-assign
   updateSquad = function () { syncControl(); return baseUpd.apply(this, arguments); };
   (function loop() { requestAnimationFrame(loop); try { watchPads(); } catch (e) {} })();
 
-  return { open: openJoin, resume, controlled, get isOpen() { return open; } };
+  return { open: openJoin, resume, bail, rejoin, controlled, get isOpen() { return open; } };
 })();

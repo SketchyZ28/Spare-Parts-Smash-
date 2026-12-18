@@ -976,18 +976,21 @@ function drawHud(time) {
 }
 
 function handlePauseMenu() {
-  ctx.fillStyle = 'rgba(5, 3, 13, 0.86)'; ctx.fillRect(260, 140, 440, 240);
-  ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 3; ctx.strokeRect(260, 140, 440, 240);
+  ctx.fillStyle = 'rgba(5, 3, 13, 0.86)'; ctx.fillRect(260, 140, 440, 300);
+  ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 3; ctx.strokeRect(260, 140, 440, 300);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd740'; ctx.font = 'bold 28px monospace';
   ctx.fillText('GAME PAUSED', canvas.width / 2, 188);
 
-  const opts = new Array('RESUME GAME', 'CONTROLS & SETTINGS', 'TOGGLE FULLSCREEN', 'QUIT TO HANGAR');
+  const opts = new Array('RESUME GAME', 'CONTROLS & SETTINGS', 'TOGGLE FULLSCREEN', 'BAIL FROM SQUAD', 'QUIT TO HANGAR');
   opts.forEach((label, idx) => {
     const sel = idx === pauseSelection;
-    ctx.fillStyle = sel ? '#00e676' : '#ffffff';
+    ctx.fillStyle = sel ? '#00e676' : (idx === 3 ? '#ff9100' : '#ffffff');
     ctx.font = sel ? 'bold 18px monospace' : 'bold 15px monospace';
     ctx.fillText(sel ? `> ${label} <` : label, canvas.width / 2, 238 + idx * 42);
   });
+  ctx.font = 'bold 10px monospace';
+  if (window._bailNote && performance.now() < window._bailNote.until) { ctx.fillStyle = '#ff4081'; ctx.fillText(window._bailNote.text, canvas.width / 2, 428); }
+  else if (pauseSelection === 3) { ctx.fillStyle = '#9ad7ff'; ctx.fillText('WHOEVER PICKS THIS LEAVES  ·  START TO REJOIN', canvas.width / 2, 428); }
 
   if (window.Game.settingsOpen) return; // controls menu is on top
   const nOpts = opts.length;
@@ -1008,12 +1011,12 @@ function handlePauseMenu() {
     if (d === 0) { n.dir = 0; n.held = 0; }
     else if (d !== n.dir) { n.dir = d; n.held = 0; pauseSelection = (pauseSelection + d + nOpts) % nOpts; window.Game.Sound.melee(); }
     else if (n.held >= 0) { n.held++; if (n.held > 22 && n.held % 8 === 0) pauseSelection = (pauseSelection + d + nOpts) % nOpts; } // hold to scroll
-    if (inp.kick || inp.attack || inp.jump || inp.grab) choose = true;
+    if ((inp.kick || inp.attack || inp.jump || inp.grab) && !choose) { choose = true; window._pauseChooser = s; }
   }
   // mouse: hover to highlight, click to pick
   if (window._pauseMouse) {
     const m = window._pauseMouse;
-    if (m.x > 260 && m.x < 700) opts.forEach((_, idx) => { const y = 238 + idx * 42; if (m.y > y - 26 && m.y < y + 14) { pauseSelection = idx; if (m.click) choose = true; } });
+    if (m.x > 260 && m.x < 700) opts.forEach((_, idx) => { const y = 238 + idx * 42; if (m.y > y - 26 && m.y < y + 14) { pauseSelection = idx; if (m.click) { choose = true; window._pauseChooser = window._pauseSlot || 0; } } });
     m.click = false;
   }
   for (let s = 0; s < 1; s++) {
@@ -1022,6 +1025,11 @@ function handlePauseMenu() {
       else if (pauseSelection === 1 && window.Game.openControls) window.Game.openControls();
       else if (pauseSelection === 2 && typeof toggleFull === 'function') toggleFull();
       else if (pauseSelection === 3) {
+        const r = window.Game.Join ? window.Game.Join.bail(window._pauseChooser ?? window._pauseSlot ?? 0) : null;
+        if (r && r.ok) isPaused = false;
+        else window._bailNote = { text: (r && r.why) || "CAN'T BAIL RIGHT NOW", until: performance.now() + 2500 };
+      }
+      else if (pauseSelection === 4) {
         isPaused = false;
         const overlay = document.getElementById('hangarOverlay');
         if (overlay) { overlay.style.display = 'flex'; window.Game.mode = 'hangar'; if (window.Game.Sound) window.Game.Sound.stopMusic(); }
@@ -1050,7 +1058,8 @@ function gameLoop(time) {
   } else {
     for (let s = 0; s < 4; s++) {
       if (window.Game.settingsOpen || window.Game.joinOpen) break;
-      if (window.Game.readSlotInput(s).pause) { isPaused = !isPaused; pauseSelection = 0; window._pauseJustOpened = true; break; }
+      if (window.Game.readSlotInput(s).pause && !isPaused && window.Game.Join && window.Game.Join.rejoin(s)) break;   // START from a player who bailed = come back
+      if (window.Game.readSlotInput(s).pause) { isPaused = !isPaused; pauseSelection = 0; window._pauseJustOpened = true; window._pauseSlot = s; break; }
     }
     if (window.Game.joinOpen && window.Game.drawHangarPreviews) window.Game.drawHangarPreviews(time);   // robot select open mid-match
     drawHazards(time);
