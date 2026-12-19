@@ -4,6 +4,9 @@
 // A                   = press the highlighted button
 // B                   = back / close (BACK, DONE, CLOSE buttons)
 // START               = DEPLOY SQUAD on the main screen
+// ROBOT SELECT: controller 1 drives the whole screen as usual. Controllers 2-4 each get their OWN
+// selector inside their own player card (up/down = pick a row, left/right = change it, A = join),
+// so everybody builds their robot at the same time.
 // Works on the main screen, Stadium Battle setup, Controls, Special Moves, Settings and stats screens.
 // The in-game pause menu already has its own controller support.
 // Load LAST.
@@ -15,6 +18,8 @@ window.Game.PadNav = (function () {
   css.textContent = `
     .padFocus { outline: 3px solid #ffd740 !important; outline-offset: 2px; box-shadow: 0 0 14px #ffd740, 0 0 4px #fff inset !important; position: relative; z-index: 5; }
     .padFocus::after { content: '◀'; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: #ffd740; font-size: 12px; text-shadow: 0 0 6px #ff9100; pointer-events: none; }
+    .pSel { position: relative; outline: 3px solid var(--selc) !important; outline-offset: 1px; box-shadow: 0 0 12px var(--selc) !important; z-index: 4; }
+    .pSel::before { content: attr(data-sel); position: absolute; left: -6px; top: -9px; font: bold 9px 'Courier New', monospace; padding: 0 3px; background: var(--selc); color: #05030d; pointer-events: none; z-index: 6; }
   `;
   document.head.appendChild(css);
 
@@ -85,24 +90,100 @@ window.Game.PadNav = (function () {
 
   const pressed = (pad, i) => !!(pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5));
 
+  // ---------- one selector per controller on the robot-select cards ----------
+  const SEL_COL = ['#ffd740', '#00e5ff', '#ff4fd8', '#00e676'];
+  const sel = [null, { item: 0, rep: { dir: '', t: 0 } }, { item: 0, rep: { dir: '', t: 0 } }, { item: 0, rep: { dir: '', t: 0 } }];
+  // which player slot a controller belongs to (same rule the game uses: AUTO = Nth controller, or a picked controller)
+  function slotOfPad(p, pads) {
+    const In = window.Game.Input, cfg = In && In.cfg ? In.cfg() : null;
+    for (let s = 0; s < 4; s++) {
+      const src = cfg && cfg[s] ? cfg[s].padSource : 'auto';
+      if (src === 'none') continue;
+      const mine = src === 'auto' ? pads[s] : pads.find(q => q.index === src);
+      if (mine && mine.index === p.index) return s;
+    }
+    return -1;
+  }
+  function cardItems(slot) {
+    const card = document.querySelectorAll('#squadGrid .pCard')[slot];
+    if (!card) return [];
+    return [card.querySelector('.modeChip'), ...card.querySelectorAll('.partRow')].filter(Boolean);
+  }
+  function drawSelectors(active) {
+    const want = new Map();
+    active.forEach(slot => {
+      const items = cardItems(slot); if (!items.length) return;
+      const st = sel[slot]; st.item = Math.max(0, Math.min(items.length - 1, st.item));
+      want.set(items[st.item], slot);
+    });
+    document.querySelectorAll('.pSel').forEach(el => { if (!want.has(el)) { el.classList.remove('pSel'); el.removeAttribute('data-sel'); } });
+    want.forEach((slot, el) => {
+      if (el.getAttribute('data-sel') === 'P' + (slot + 1)) return;
+      el.classList.add('pSel'); el.setAttribute('data-sel', 'P' + (slot + 1)); el.style.setProperty('--selc', SEL_COL[slot]);
+    });
+  }
+  function joinSlot(slot) {
+    const s = window.Game.SquadSlots[slot], cat = window.Game.Catalog;
+    if (!s || !cat) return false;
+    const human = cat.modes.indexOf('HUMAN');
+    if (s.modeIdx === human) return false;
+    s.modeIdx = human;
+    if (window.renderHangarCards) window.renderHangarCards();
+    return true;
+  }
+  function personalInput(slot, dir, a) {
+    const st = sel[slot];
+    const items = cardItems(slot); if (!items.length) return;
+    // first press of A on an empty / CPU card puts that player in
+    if (a && joinSlot(slot)) { st.item = 1; tick(); return; }
+    if (!dir) { st.rep.dir = ''; if (a) { const el = items[st.item]; if (el && el.matches('.modeChip')) el.click(); else { const b = el && el.querySelector('.arrowBtn[data-dir="1"]'); if (b) b.click(); } } return; }
+    let go = false;
+    if (dir !== st.rep.dir) { st.rep.dir = dir; st.rep.t = 0; go = true; }
+    else if (++st.rep.t > 20 && st.rep.t % 6 === 0) go = true;
+    if (!go) return;
+    const el = items[st.item];
+    if (dir === 'up') st.item = (st.item - 1 + items.length) % items.length;
+    else if (dir === 'down') st.item = (st.item + 1) % items.length;
+    else if (el && el.matches('.modeChip')) el.click();
+    else if (el) { const b = el.querySelector(`.arrowBtn[data-dir="${dir === 'left' ? -1 : 1}"]`); if (b) b.click(); }
+    tick();
+  }
+  function tick() { if (window.Game.Sound && window.Game.Sound.melee) try { window.Game.Sound.melee(); } catch (e) {} }
+
   function poll() {
     requestAnimationFrame(poll);
     // only in menus: the main screen, or a menu opened on top of a paused game - never mid-fight
     const inMenu = window.Game.mode === 'hangar' || window.Game.settingsOpen || (typeof isPaused !== 'undefined' && isPaused);
     const pads = (typeof getValidGamepads === 'function' ? getValidGamepads() : [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean));
-    if (!pads.length) return;
+    if (!pads.length) { drawSelectors([]); return; }
     // the Controls menu is waiting for a button to bind: leave the pad alone
     if (document.querySelector('.listen')) { pads.forEach(p => prev.set(p.index, p.buttons.map((_, i) => pressed(p, i)))); return; }
     const list = inMenu ? candidates() : [];
-    if (!list.length) { if (cur) { cur.classList.remove('padFocus'); cur = null; } pads.forEach(p => prev.set(p.index, p.buttons.map((_, i) => pressed(p, i)))); return; }
+    if (!list.length) { drawSelectors([]); if (cur) { cur.classList.remove('padFocus'); cur = null; } pads.forEach(p => prev.set(p.index, p.buttons.map((_, i) => pressed(p, i)))); return; }
 
     // a different menu opened: jump the highlight to its main button
     const key = list.length + ':' + (list[0].closest('[id]') || {}).id;
     if (key !== layerKey) { layerKey = key; if (!cur || !list.includes(cur)) { const keep = shown; setCur(null); setCur(preferred(list)); shown = keep; if (cur && shown) cur.classList.add('padFocus'); } }
 
+    // robot select is the top screen and there is more than one controller: 2nd-4th controllers get their own card selector
+    const onCards = list.some(el => el.closest && el.closest('#squadGrid'));
+    const slots = new Map(pads.map(p => [p.index, onCards ? slotOfPad(p, pads) : -1]));
+    const hasP1 = [...slots.values()].includes(0);
+    const personal = p => onCards && hasP1 && slots.get(p.index) > 0;
+    const active = onCards && hasP1 ? [...slots.values()].filter(v => v > 0) : [];
+    drawSelectors(active);
+
     let dir = '', a = false, bk = false, start = false;
     pads.forEach(p => {
       const was = prev.get(p.index) || [];
+      if (personal(p)) {
+        const In0 = window.Game.Input;
+        const px = In0 && In0.axis ? In0.axis(p, 0) : (p.axes[0] || 0), py = In0 && In0.axis ? In0.axis(p, 1) : (p.axes[1] || 0);
+        const d = (pressed(p, 12) || py < -0.65) ? 'up' : (pressed(p, 13) || py > 0.65) ? 'down' : (pressed(p, 14) || px < -0.65) ? 'left' : (pressed(p, 15) || px > 0.65) ? 'right' : '';
+        personalInput(slots.get(p.index), d, pressed(p, 0) && !was[0]);
+        prev.set(p.index, p.buttons.map((_, i) => pressed(p, i)));
+        return;
+      }
       const edge = i => pressed(p, i) && !was[i];
       // drift-corrected stick (same rest-point learning the game uses), with a firm push needed to move
       const In = window.Game.Input;
