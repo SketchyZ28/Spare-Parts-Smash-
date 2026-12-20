@@ -65,18 +65,19 @@ window.Game.Levels = (function () {
         const lane = Math.floor(Math.random() * 3);
         const fromRight = Math.random() < 0.6;
         const big = Math.random() < 0.3;
-        cars.push({ lane, y: 290 + lane * 80, dir: fromRight ? -1 : 1, warn: 75, x: fromRight ? cameraX + canvas.width + 160 : cameraX - 160,
+        cars.push({ lane, y: 290 + lane * 80, dir: fromRight ? -1 : 1, warn: 75, x: fromRight ? cameraX + canvas.width + 240 : cameraX - 240,
           speed: big ? 13 : 19, big, hue: ['#ff1744', '#00e5ff', '#ffd740', '#d500f9', '#00e676'][Math.floor(Math.random() * 5)], hit: new Set() });
         carTimer = 200 + Math.floor(Math.random() * 220) - Math.min(120, wave * 6);
         window.Game.Sound.missileWarn();
       }
       for (let i = cars.length - 1; i >= 0; i--) {
         const c = cars[i];
-        if (c.warn > 0) { c.warn--; c.x = c.dir < 0 ? cameraX + canvas.width + 160 : cameraX - 160; continue; }
+        if (c.warn > 0) { c.warn--; c.x = c.dir < 0 ? cameraX + canvas.width + 240 : cameraX - 240; continue; }
         c.x += c.dir * c.speed;
         all.forEach(f => {
           if (c.hit.has(f) || (f.z || 0) > 30 || (f.invulnTimer || 0) > 0) return;
-          if (Math.abs(f.y - c.y) < 38 && Math.abs(f.x - c.x) < (c.big ? 70 : 52)) {
+          // stays inside its own lane (lanes are 80 deep), length matches the bigger cars
+          if (Math.abs(f.y - c.y) < 38 && Math.abs(f.x - c.x) < (c.big ? 104 : 78)) {
             c.hit.add(f);
             window.Game.Sound.boom(); shakeTimer = Math.max(shakeTimer, 12);
             addSparks(f.x, f.y - 30, c.hue, 26);
@@ -85,7 +86,7 @@ window.Game.Levels = (function () {
             hurt(f, c.big ? 30 : 22, c.dir * 46, c.hue);
           }
         });
-        if ((c.dir < 0 && c.x < cameraX - 260) || (c.dir > 0 && c.x > cameraX + canvas.width + 260)) cars.splice(i, 1);
+        if ((c.dir < 0 && c.x < cameraX - 360) || (c.dir > 0 && c.x > cameraX + canvas.width + 360)) cars.splice(i, 1);
       }
     }
 
@@ -207,8 +208,11 @@ window.Game.Levels = (function () {
   function drawCar(c, time) {
     if (c.warn > 0) return;
     const sx = c.x - cameraX, y = c.y;
-    const L = c.big ? 130 : 96, H = c.big ? 58 : 30;
-    ctx.save(); ctx.translate(sx, y); ctx.scale(c.dir, 1);
+    const L = c.big ? 130 : 96, H = c.big ? 58 : 30, S = 1.55;   // drawn 55% bigger so it fills its lane
+    // footprint across its lane, so you can see which lane it owns
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath(); ctx.ellipse(sx, y + 4, L * S * 0.56, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(sx, y + 16); ctx.scale(c.dir * S, S);
     // speed lines
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     for (let k = 0; k < 4; k++) ctx.fillRect(-L / 2 - 40 - k * 22, -H / 2 + k * 8, 30, 2);
@@ -583,5 +587,7 @@ window.Game.Levels = (function () {
   function dangerAt(x, y) {
     return crushers.some(c => Math.abs(c.x - x) < 80 && Math.abs(c.y - y) < 75) || zaps.some(z => Math.hypot(z.x - x, (z.y - y) * 1.3) < 65);
   }
-  return { setup, beforeUpdate, update, drawUnder, dangerAt, get stage() { return stage; } };
+  return { setup, beforeUpdate, update, drawUnder, dangerAt, get stage() { return stage; },
+    // test hooks
+    _cars: () => cars, _car: (lane, dir = -1, big = false) => cars.push({ lane, y: 290 + lane * 80, dir, warn: 0, x: dir < 0 ? cameraX + canvas.width + 100 : cameraX - 100, speed: big ? 13 : 19, big, hue: '#00e5ff', hit: new Set() }) };
 })();
