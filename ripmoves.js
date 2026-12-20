@@ -6,6 +6,10 @@
 //   ~1.7 s where you can't do anything else, and if anyone hits you while
 //   you're at it, they break free. 3 s recharge before the next one.
 //   (CPUs do it too, sometimes.)
+// * LEG RIP: push the stick INTO a foe right in front of you and press GRAB.
+//   Stomp on their toes, grab the torso, HEAVE it up off the legs - the
+//   torso flops to the ground (now a crawler) and the legs are left behind.
+//   Same rules: takes time, a hit breaks it, shares the 3 s recharge.
 // * SLAM: lift + slam only pops a limb off a robot that's below half health
 //   (or past 60% in Stadium Battle). On a healthy robot it LOOSENS a limb -
 //   the next slam on them pops it.
@@ -78,9 +82,17 @@
     const pulling = Math.abs(attacker.vx || 0) > 0.5;
     const behind = pulling && list.filter(t => grabbable(attacker, t) && (attacker.x - t.x) * f >= 14 && (attacker.x - t.x) * f <= 85).sort((a, b) => Math.abs(a.x - attacker.x) - Math.abs(b.x - attacker.x))[0];
     const canRip = t => t && t.armId !== 'ripped' && attacker.armId !== 'ripped' && !((attacker.ripT || 0) > 0);
-    // ARM RIP: a foe right behind you while you pull away (CPUs: sometimes, from the front)
-    if (canRip(behind)) return startRip(attacker, behind);
-    if (cpu(attacker) && canRip(front) && Math.random() < 0.35) return startRip(attacker, front);
+    const canLeg = t => t && t.legId !== 'ripped' && attacker.armId !== 'ripped' && !((attacker.ripT || 0) > 0) && Math.abs(t.x - attacker.x) <= 75;
+    const pushing = front && Math.abs(attacker.vx || 0) > 0.5 && Math.sign(attacker.vx) === Math.sign(front.x - attacker.x);
+    // ARM RIP: a foe right behind you while you pull away
+    if (canRip(behind)) return startRip(attacker, behind, 'arm');
+    // LEG RIP: pushing into a foe in front of you
+    if (pushing && canLeg(front)) return startRip(attacker, front, 'leg');
+    // CPUs pick one now and then
+    if (cpu(attacker) && front && Math.random() < 0.4) {
+      const opts = [canRip(front) && 'arm', canLeg(front) && 'leg'].filter(Boolean);
+      if (opts.length) return startRip(attacker, front, opts[Math.floor(Math.random() * opts.length)]);
+    }
     // otherwise: lift them overhead, as before (but not someone who was just slammed/thrown)
     attacker.attackTimer = 8;
     window.Game.Sound.melee();
@@ -91,18 +103,18 @@
     }
   };
 
-  function startRip(a, v) {
+  function startRip(a, v, kind = 'arm') {
     const s = Math.sign(v.x - a.x) || a.facing || 1;   // which side the victim is on
-    rips.push({ a, v, s, t: 0, hpA: a.hp, pctA: a.pct || 0, vx: v.x, vy: v.y });
+    rips.push({ a, v, s, kind, t: 0, hpA: a.hp, pctA: a.pct || 0, vx: v.x, vy: v.y });
     a.facing = s; v.facing = -s;
     a.attackTimer = 0; a.vx = 0; a.vy = 0;
-    addPopup(a.x, a.y - 112, 'ARM GRAB!', '#ffd740');
+    addPopup(a.x, a.y - 112, kind === 'leg' ? 'TOE STOMP!' : 'ARM GRAB!', '#ffd740');
     window.Game.Sound.melee();
   }
 
   function endRip(r) {
     rips.splice(rips.indexOf(r), 1);
-    r.a._pose = null; r.v._pose = null; r.a._poseT = 0;
+    r.a._pose = null; r.v._pose = null; r.v._lift = 0; r.a._poseT = 0;
     r.a.ripT = RECHARGE;
   }
 
@@ -111,19 +123,22 @@
       const { a, v, s } = r;
       // gone, or the ripper got smacked: they break free
       const hit = a.hp < r.hpA - 0.5 || (a.pct || 0) > r.pctA + 0.5 || a.knockdownTimer > 0 || a.downed;
-      if (a.hp <= 0 || v.hp <= 0 || v.downed || (r.t < 78 && hit)) {
-        if (r.t < 78 && v.hp > 0) { addPopup(v.x, v.y - 100, 'BROKE FREE!', '#00e5ff'); v.stunned = 0; v.x += s * 20; }
+      const popAt = r.kind === 'leg' ? 82 : 78;
+      if (a.hp <= 0 || v.hp <= 0 || v.downed || (r.t < popAt && hit)) {
+        if (r.t < popAt && v.hp > 0) { addPopup(v.x, v.y - 100, 'BROKE FREE!', '#00e5ff'); v.stunned = 0; v.x += s * 20; }
         a.stunned = Math.max(a.stunned || 0, 24);
         return endRip(r);
       }
       r.t++;
       const t = r.t;
-      // victim: held, arm stretched toward the ripper
+      // victim: held in place (after a leg rip pops, let the torso fall)
+      if (r.kind === 'leg' && t > 82) { a.vx = 0; a.vy = 0; legSteps(r, t); return; }
       v.x = r.vx; v.y = r.vy; v.z = 0; v.vx = 0; v.vy = 0; v.vz = 0;
       v.stunned = Math.max(v.stunned || 0, 2); v.attackCooldown = Math.max(v.attackCooldown || 0, 4);
-      v.facing = -s; v._pose = t < 78 ? 'held' : null;
+      v.facing = -s; v._pose = r.kind === 'leg' ? (t >= 30 ? 'lifted' : 'held') : (t < 78 ? 'held' : null);
       // ripper: locked into the move
       a.vx = 0; a.vy = 0; a.z = 0; a.vz = 0; a.y = v.y + 2; a.attackCooldown = Math.max(a.attackCooldown || 0, 4); a.attackTimer = 0;
+      if (r.kind === 'leg') { legSteps(r, t); return; }
       if (t < 14) {                       // reach out and grab the arm
         a.facing = s; a._pose = 'reach'; a.x = v.x - s * 66;
       } else if (t < 30) {                // turn around, back up into them
@@ -152,6 +167,39 @@
         a.facing = t < 92 ? -s : s;
       } else endRip(r);
     });
+  }
+
+  // LEG RIP: stomp the toes, hug the torso, heave it off the legs, let it flop
+  function legSteps(r, t) {
+    const { a, v, s } = r;
+    a.facing = s;
+    if (t < 14) {                         // step in and STOMP on their feet
+      a._pose = 'reach'; a.x = v.x - s * (52 - t * 1.0);
+      a.z = t < 7 ? t * 2.2 : Math.max(0, (14 - t) * 2.2);
+      if (t === 13) { addSparks(v.x, v.y - 2, '#ffd740', 10); shakeTimer = Math.max(shakeTimer || 0, 4); window.Game.Sound.hit && window.Game.Sound.hit(); }
+    } else if (t < 30) {                  // grab the torso
+      a._pose = 'hug'; a.x = v.x - s * 38;
+      if (t === 16) addPopup(a.x, a.y - 112, 'GOT YOU!', '#ffd740');
+    } else if (t < 82) {                  // HEAVE it up off the legs
+      a._pose = 'heave'; a.x = v.x - s * 38 + Math.sin(t * 1.3) * 1.2;
+      v._pose = 'lifted'; v._lift = Math.min(1, (t - 30) / 50);
+      if (t === 32) addPopup(a.x, a.y - 112, 'HEAVE...', '#ffd740');
+      if (t % 9 === 0) { addSparks(v.x, v.y - 40, '#ffd740', 3); window.Game.Sound.hit && window.Game.Sound.hit(); }
+    } else if (t === 82) {                // POP: legs stay, torso flops down
+      a._pose = 'heave'; v._pose = null; v._lift = 0;
+      const had = v.legId, arm = v.armId;
+      v.armId = 'ripped';                 // it's a LEG rip: make the limb pop pick the legs
+      try { basePop(v, s, true); } finally { v.armId = arm; }
+      if (v.legId !== had) addPopup(v.x, v.y - 120, 'TORSO RIPPED OFF THE LEGS!', '#ff4081');
+      damageFighter(v, 20, s * 6, '#ff4081', a);
+      v.z = 34; v.vz = 3; v.x = r.vx + s * 16;   // the torso drops to the floor
+      v.knockdownTimer = Math.max(v.knockdownTimer || 0, 30); v.noGrabT = NO_GRAB;
+      shakeTimer = Math.max(shakeTimer || 0, 10);
+      addSparks(v.x, v.y - 30, '#ff4081', 26);
+    } else if (t < RIP_LEN) {             // stagger back, catching breath
+      a._pose = t < 92 ? 'heave' : null;
+      a.x -= s * (t < 90 ? 1.2 : 0);
+    } else endRip(r);
   }
 
   // timers + sequences, every frame (after robots have moved, so the locks stick)
