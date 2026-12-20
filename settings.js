@@ -265,7 +265,7 @@ window.Game.Settings = (function () {
     render._dz = setInterval(() => {
       const el = document.getElementById('dzLive');
       if (!el || modal.style.display === 'none') { clearInterval(render._dz); return; }
-      const I = window.Game.Input, pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+      const I = window.Game.Input, pads = typeof getValidGamepads === 'function' ? getValidGamepads() : [];
       if (!pads.length || !I || !I.axis) { el.textContent = 'no controller connected'; return; }
       el.textContent = pads.map((pd, i) => `P${i + 1} stick: ${Math.round(Math.min(1, Math.hypot(I.axis(pd, 0), I.axis(pd, 1))) * 100)}%`).join('  ');
     }, 150);

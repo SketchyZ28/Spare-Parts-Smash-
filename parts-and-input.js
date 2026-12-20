@@ -144,13 +144,21 @@ window.Game.LetterSwap = (function () {
 
 function getValidGamepads() {
   if (!navigator.getGamepads) return new Array();
-  const raw = navigator.getGamepads();
+  const raw = Array.from(navigator.getGamepads());
   const valid = new Array();
-  for (let i = 0; i < raw.length; i++) {
-    const gp = raw[i];
-    if (!gp || !gp.connected) continue;
-    const id = (gp.id || '').toLowerCase();
-    if (id.includes('g25') || id.includes('wheel') || id.includes('pedal') || id.includes('handbrake') || id.includes('flight')) continue;
+  // Racing wheels, handbrakes, pedals and shifters show up as "gamepads" too (often under a brand name).
+  // Real controllers (standard layout, or named like an Xbox / PlayStation / Switch / 8BitDo pad, or set up
+  // with the SET UP CONTROLLER wizard) always come first; anything else is skipped while a real one is connected.
+  const SIM = /g2[59]|g9[02]\d|g923|wheel|pedal|handbrake|shifter|flight|hotas|throttle|rudder|driving force|thrustmaster|fanatec|moza|simucube|bodnar|heusinkveld|simagic|arduino|leonardo|racing|t300|t150|t248|tmx|t-gt|sim ?(rig|hub)/i;
+  const PAD = /xbox|xinput|x-?box|045e|playstation|dualsense|dualshock|054c|wireless controller|pro controller|joy-?con|057e|8bitdo|gamepad|game ?pad|controller/i;
+  const isSim = gp => SIM.test(gp.id || '');
+  const isPad = gp => !isSim(gp) && (gp.mapping === 'standard' || PAD.test(gp.id || '') || !!(window.Game.PadSetup && window.Game.PadSetup.apply(gp)));
+  const live = raw.filter(gp => gp && gp.connected && !isSim(gp));
+  const pads = live.filter(isPad);
+  const ordered = pads.length ? pads : live;   // no real controller at all: fall back to whatever is plugged in
+  window.Game.padsIgnored = raw.filter(gp => gp && gp.connected && !ordered.includes(gp)).map(gp => gp.id);
+  for (let i = 0; i < ordered.length; i++) {
+    const gp = ordered[i];
     // a controller set up with the SET UP CONTROLLER wizard uses exactly what was recorded - no guessing
     const setup = window.Game.PadSetup && window.Game.PadSetup.apply(gp);
     if (setup) { valid.push(setup); continue; }
