@@ -33,14 +33,21 @@ function drawRingedPlanet(x, y, radius, ringRx, ringRy, tilt, c1, c2, ringColor)
   ctx.beginPath(); ctx.ellipse(x, y, ringRx, ringRy, tilt, 0, Math.PI); ctx.stroke();
 }
 
+// Shader skies: when SKY SHADER is on, a stage leaves its sky see-through and says which sky goes behind it
+// (n = sky, h = where the horizon is, glow = the stage's own colour rising from the horizon)
+function skyfx(n, h, glow) {
+  if (!(window.SKYFX && SKYFX.on)) return false;
+  ctx.clearRect(0, 0, canvas.width, h);
+  window.SPS_SKY = { n, frac: h / canvas.height, glow, at: performance.now() };
+  return true;
+}
 function drawArenaBg(time = 0) {
   const stage = window.Game.mode === 'practice' ? 2 : (wave - 1) % 3;
 
   if (stage === 0) {
     const sky = ctx.createLinearGradient(0, 0, 0, 220);
     sky.addColorStop(0, '#04020a'); sky.addColorStop(0.65, '#1d0718'); sky.addColorStop(1, '#5c1118');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, 220);
-    drawTwinklingStars(time, 0.10);
+    if (!skyfx('moon', 220, [0.55, 0.07, 0.1])) { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, 220); drawTwinklingStars(time, 0.10); }
 
     const px = 740 - (cameraX * 0.16) % 450;
     drawRingedPlanet(px, 68, 34, 62, 12, -0.25, '#7b1fa2', '#1a0626', '#ff9100');
@@ -65,8 +72,7 @@ function drawArenaBg(time = 0) {
   } else if (stage === 1) {
     const sky = ctx.createLinearGradient(0, 0, 0, 220);
     sky.addColorStop(0, '#04030c'); sky.addColorStop(1, '#1a1228');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, 220);
-    drawTwinklingStars(time, 0.12);
+    if (!skyfx('moon', 220, [0.4, 0.18, 0.05])) { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, 220); drawTwinklingStars(time, 0.12); }
 
     for (let i = 0; i < 8; i++) {
       const bx = ((i * 260 - cameraX * 0.42) % 1560 + 1560) % 1560 - 220;
@@ -88,8 +94,7 @@ function drawArenaBg(time = 0) {
       ctx.fillRect(tx, i % 2 === 0 ? 275 : 395, 110, 44);
     }
   } else {
-    ctx.fillStyle = '#03020d'; ctx.fillRect(0, 0, canvas.width, 220);
-    drawTwinklingStars(time, 0.14, '#80d8ff');
+    if (!skyfx('moon', 220, [0.04, 0.14, 0.4])) { ctx.fillStyle = '#03020d'; ctx.fillRect(0, 0, canvas.width, 220); drawTwinklingStars(time, 0.14, '#80d8ff'); }
 
     const mx = 790 - (cameraX * 0.18) % 400;
     drawRingedPlanet(mx, 64, 28, 52, 10, 0.2, '#5e35b1', '#120838', '#00e5ff');

@@ -117,8 +117,7 @@ window.Game.Scenery = (function () {
   function cityBg(t) {
     const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
     sky.addColorStop(0, '#05011a'); sky.addColorStop(0.45, '#1c0640'); sky.addColorStop(0.78, '#5a0f63'); sky.addColorStop(1, '#ff3d7f');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HORIZON);
-    drawTwinklingStars(t, 0.04);
+    if (!skyfx('synth', HORIZON, null)) { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HORIZON); drawTwinklingStars(t, 0.04); }
 
     drawSun(480 - (cameraX * 0.03) % 200, 150, 100);
     drawWireMountains(0.08, HORIZON - 40, '#ff4fd8', '#1d0738', 9, 5);
@@ -274,8 +273,7 @@ window.Game.Scenery = (function () {
   function yardBg(t) {
     const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
     sky.addColorStop(0, '#0d0503'); sky.addColorStop(0.55, '#3b1406'); sky.addColorStop(1, '#c2410c');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HORIZON);
-    drawTwinklingStars(t, 0.05, '#ffcc80');
+    if (!skyfx('sunset', HORIZON, null)) { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HORIZON); drawTwinklingStars(t, 0.05, '#ffcc80'); }
 
     // rusty cratered moon
     const mx = 720 - (cameraX * 0.05) % 300, my = 68;
@@ -408,6 +406,7 @@ window.Game.Scenery = (function () {
 
   // ================= STAGE 2: ORBITAL STATION =================
   function spaceBg(t) {
+    if (!skyfx('moon', HORIZON, [0.22, 0.06, 0.4])) {
     ctx.fillStyle = '#03020d'; ctx.fillRect(0, 0, canvas.width, HORIZON);
     [[200, 80, 180, '124, 77, 255'], [620, 140, 220, '0, 229, 255'], [880, 40, 150, '255, 64, 129']].forEach(([x, y, r, c]) => {
       const nx = x - (cameraX * 0.03) % 960;
@@ -416,6 +415,7 @@ window.Game.Scenery = (function () {
       ctx.fillStyle = ng; ctx.fillRect(nx - r, y - r, r * 2, r * 2);
     });
     drawTwinklingStars(t, 0.06, '#cfe8ff');
+    }
 
     // blue homeworld
     const ex = 300 - (cameraX * 0.04) % 300, ey = 118;

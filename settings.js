@@ -235,6 +235,7 @@ window.Game.Settings = (function () {
         const el = e.target;
         if (el.dataset.k) { s[el.dataset.k] = parseFloat(el.value); s.preset = 'CUSTOM'; el.closest('.row').querySelector('b').textContent = KNOBS.find(k => k.k === el.dataset.k).fmt(s[el.dataset.k]); markPreset(); }
         if (el.dataset.t) { s[el.dataset.t] = el.checked; }
+        if (el.dataset.sky && window.SKYFX) SKYFX.set(el.checked);
         if (el.dataset.dz) { s.deadzone = parseFloat(el.value); el.closest('.row').querySelector('b').firstChild.textContent = Math.round(s.deadzone * 100) + '%'; }
         save(); updateBtn();
       });
@@ -253,6 +254,7 @@ window.Game.Settings = (function () {
       <div class="tog">
         <label><input type="checkbox" data-t="easySpecial" ${s.easySpecial ? 'checked' : ''}> EASY SPECIALS: ATTACK + JUMP together fires your special</label>
         <label><input type="checkbox" data-t="musicVariety" ${s.musicVariety ? 'checked' : ''}> MUSIC CHANGES DURING LEVELS (speed-ups, breakdowns, key change)</label>
+        <label><input type="checkbox" data-sky="1" ${window.SKYFX && SKYFX.on ? 'checked' : ''}> SHADER SKIES: Milky Way night skies drawn by the graphics card (untick for the classic skies)</label>
       </div>
       <div class="row"><span>STICK DEADZONE</span><input type="range" data-dz="1" min="0.15" max="0.55" step="0.05" value="${s.deadzone ?? 0.3}"><b>${Math.round((s.deadzone ?? 0.35) * 100)}%<small id="dzLive" style="display:block;font-size:10px;color:#9ad7ff"></small></b></div>
       <div class="note">Robot creeping on its own? Hold your stick still and watch the drift number - set the deadzone a bit above it. Light tilt = walk, full push = run.</div>

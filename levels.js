@@ -255,8 +255,7 @@ window.Game.Levels = (function () {
   function highwayBg(t) {
     const sky = ctx.createLinearGradient(0, 0, 0, HZ);
     sky.addColorStop(0, '#02010d'); sky.addColorStop(0.6, '#24063f'); sky.addColorStop(1, '#ff2e88');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HZ);
-    drawTwinklingStars(t, 0.03);
+    if (!skyfx('synth', HZ, null)) { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HZ); drawTwinklingStars(t, 0.03); }
     // giant moon
     const mx = 220 - (cameraX * 0.02) % 120;
     const mg = ctx.createRadialGradient(mx, 80, 10, mx, 80, 60);
@@ -331,8 +330,7 @@ window.Game.Levels = (function () {
   function graveyardBg(t) {
     const sky = ctx.createLinearGradient(0, 0, 0, HZ);
     sky.addColorStop(0, '#05010a'); sky.addColorStop(0.7, '#1a0b2e'); sky.addColorStop(1, '#2e7d32');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HZ);
-    drawTwinklingStars(t, 0.03, '#b9f6ca');
+    if (!skyfx('moon', HZ, [0.08, 0.32, 0.1])) { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HZ); drawTwinklingStars(t, 0.03, '#b9f6ca'); }
     // sickly green moon behind clouds
     const mx = 760 - (cameraX * 0.03) % 200;
     ctx.fillStyle = '#ccff90'; ctx.beginPath(); ctx.arc(mx, 70, 38, 0, Math.PI * 2); ctx.fill();
@@ -415,8 +413,7 @@ window.Game.Levels = (function () {
 
   // ================= STAGE 5: ICE MOON BASE =================
   function iceBg(t) {
-    ctx.fillStyle = '#02040f'; ctx.fillRect(0, 0, canvas.width, HZ);
-    drawTwinklingStars(t, 0.04, '#e1f5fe');
+    if (!skyfx('moon', HZ, [0.03, 0.25, 0.3])) { ctx.fillStyle = '#02040f'; ctx.fillRect(0, 0, canvas.width, HZ); drawTwinklingStars(t, 0.04, '#e1f5fe'); }
     // aurora ribbons
     for (let band = 0; band < 3; band++) {
       ctx.beginPath();
