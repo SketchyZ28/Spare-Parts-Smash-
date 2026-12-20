@@ -14,7 +14,21 @@
 
   const isCpu = f => f && f.hp > 0 && (f.isCpu || !f.isSquad) && !f.isBoss && !f.isDrone && !f.downed && !f.ridingTarget && !(f.knockdownTimer > 0);
 
+  // items that land over a pit (dropped parts, power-ups, TNT) slide out to the nearest edge
+  function pitSafe() {
+    if (!pitGaps.length) return;
+    [powerups, droppedLimbs, barrels].forEach(list => list.forEach(it => {
+      if (!it || typeof it.x !== 'number' || (it.z || 0) > 4) return;
+      const g = pitGaps.find(g => it.x > g.x - 14 && it.x < g.x + g.w + 14);
+      if (!g) return;
+      const left = g.x - 30, right = g.x + g.w + 30;
+      const goal = (it.x - g.x < g.w / 2 && left > cameraX + 30) || right > zoneLockX - 30 ? left : right;
+      it.x += Math.sign(goal - it.x) * Math.min(Math.abs(goal - it.x), 9);
+    }));
+  }
+
   P.collide = function (fighters) {
+    pitSafe();
     const before = new Map();
     fighters.forEach(f => { if (isCpu(f)) before.set(f, { x: f.x, y: f.y }); });
     baseCollide.apply(this, arguments);
