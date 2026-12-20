@@ -6,8 +6,9 @@
 //   Lean = left stick (left/right or up/down) - your weight slides over the bike
 //   Back to checkpoint = Y   Kid mode (keeps the bike upright) = RB
 //   Keyboard: up = gas, down = brake, left/right = lean, jump = checkpoint, dash = kid mode
-// Physics and scenery are the same as the tuned preview (trail.html).
-// Load AFTER flight.js.
+// Bike physics: bike-physics.js, shared with THROTTLE BOTS (suspension, flips,
+// landing grades, 12 o'clock wheelies held on the rear brake, ice).
+// Load AFTER flight.js and bike-physics.js.
 // =========================================================
 window.Game = window.Game || {};
 
@@ -34,51 +35,56 @@ window.Game.Trail = (function () {
       x += w; y += landDy;
     };
     const cp = () => M.checkpoints.push({ x: x - 40, y });
+    const stepDown = (h, t) => { push(x + 2, y + h, t); x += 2; y += h; };   // a little ledge to drop off (the suspension soaks it up)
 
     if (kind === 'moon') {
-      // ICE MOON BASE boss chase: low gravity, ice crevasses, a canyon in the middle, a crater wall at the end
+      // ICE MOON BASE boss chase: low gravity, ice crevasses, a canyon in the middle, a crater wall at the end.
+      // Reworked for the suspension bike: every crevasse lands on a long downslope, smooth rollers, slick ice sheets.
       M.grav = 0.7; M.finish = Infinity;
       surf[0] = 'base';
       flat(620, 'base');
       cp();
-      hills(700, 30, 2, 'moon');
-      flat(220, 'moon'); ramp(160, -42, 'moon'); gap(185, 280, 50, false); slope(300, 90, 'moon'); flat(140, 'moon');
+      hills(700, 26, 1.5, 'moon');
+      flat(220, 'moon'); ramp(160, -46, 'moon'); gap(185, 280, 30, false); slope(420, 150, 'moon'); flat(160, 'moon');
       cp();
-      hills(520, 22, 3, 'moon');
-      slope(380, -160, 'moon'); flat(260, 'moon');
-      ramp(170, -48, 'moon'); gap(205, 320, 70, false); slope(320, 120, 'moon'); flat(220, 'moon');
+      hills(520, 20, 1, 'moon'); flat(260, 'ice'); flat(80, 'moon');       // a sheet of ice: ease off the gas or spin up
+      slope(380, -160, 'moon'); flat(200, 'moon');
+      ramp(170, -52, 'moon'); gap(205, 320, 40, false); slope(460, 170, 'moon'); flat(220, 'moon');
       cp();
-      hills(620, 34, 1.5, 'moon'); flat(260, 'moon');
+      hills(620, 30, 1, 'moon'); flat(160, 'moon'); stepDown(50, 'moon'); slope(260, 40, 'moon'); flat(160, 'moon');   // a ledge to drop off
       // THE CANYON: phase 1 ends here
       ramp(230, -72, 'moon');
       M.canyon = { x1: x, x2: x + 380 };
-      gap(380, 560, 90, false);
-      slope(400, 150, 'moon'); flat(220, 'moon');
+      gap(380, 560, 70, false);
+      slope(520, 190, 'moon'); flat(220, 'moon');
       cp();
-      hills(700, 30, 2, 'moon');
-      flat(220, 'moon'); ramp(150, -42, 'moon'); gap(185, 280, 50, false); slope(300, 100, 'moon'); flat(160, 'moon');
+      hills(700, 26, 1.5, 'moon'); flat(200, 'ice'); flat(60, 'moon');
+      ramp(150, -46, 'moon'); gap(185, 280, 30, false); slope(420, 150, 'moon'); flat(160, 'moon');
       cp();
-      hills(600, 26, 2.5, 'moon'); slope(300, -120, 'moon'); flat(220, 'moon'); slope(320, 140, 'moon');
+      hills(600, 24, 1.5, 'moon'); slope(300, -120, 'moon'); flat(220, 'moon'); slope(320, 140, 'moon');
       cp();
-      flat(1100, 'moon');
+      flat(500, 'moon'); flat(240, 'ice'); flat(360, 'moon');
       M.wall = x;
       slope(260, -440, 'moon'); flat(500, 'moon');
       M.end = x;
       return { pts, surf, M, extra };
     }
 
-    // highway off-ramp
-    flat(520, 'road'); slope(220, 40, 'road');
+    // highway off-ramp: a long straight to pop a wheelie (ride the brake to hold it way up: 12 O'CLOCK!)
+    flat(900, 'road'); slope(240, 50, 'road');
     cp();
-    hills(760, 34, 2, 'dirt');
+    hills(760, 30, 1.5, 'dirt');
     slope(420, -170, 'dirt'); flat(140, 'dirt');
-    // waterfall gap #1
-    ramp(170, -50, 'dirt'); gap(220, 300, 60, false); slope(340, 120, 'dirt'); flat(140, 'dirt');
+    // waterfall gap #1: a kicker, and a long downhill to land on
+    ramp(170, -56, 'dirt'); gap(220, 300, 40, false); slope(460, 150, 'dirt'); flat(140, 'dirt');
     cp();
     bumps(420);
     flat(60, 'dirt');
     M.bridges.push({ x1: x, x2: x + 380 }); hills(380, -14, 0.5, 'bridge');
     flat(100, 'dirt');
+    // rhythm section: three doubles, land each one on its downslope
+    for (let k = 0; k < 3; k++) { ramp(110, -42, 'dirt'); slope(230, 42, 'dirt'); }
+    flat(120, 'dirt'); stepDown(60, 'dirt'); slope(260, 50, 'dirt'); flat(120, 'dirt');   // a step-down: soak it up
     cp();
     // the big climb - with a hidden kicker on top: hit it flat out and you fly up onto the secret cliff-top route
     slope(460, -280, 'dirt');
@@ -116,218 +122,18 @@ window.Game.Trail = (function () {
   }
 
   // ================= PHYSICS =================
-  function createSim(track) {
-    const T = track, segs = [];
-    for (let i = 0; i < T.pts.length - 1; i++) {
-      const [x1, y1] = T.pts[i], [x2, y2] = T.pts[i + 1];
-      segs.push({ x1, y1, x2, y2, t: T.surf[i], minX: Math.min(x1, x2), maxX: Math.max(x1, x2) });
-    }
-    (T.extra || []).forEach(L => { for (let i = 0; i < L.pts.length - 1; i++) { const [x1, y1] = L.pts[i], [x2, y2] = L.pts[i + 1]; segs.push({ x1, y1, x2, y2, t: L.surf[i], layer: 1, minX: Math.min(x1, x2), maxX: Math.max(x1, x2) }); } });
-    const BUCKET = 60, grid = new Map();
-    segs.forEach((s, i) => { for (let b = Math.floor((s.minX - 30) / BUCKET); b <= Math.floor((s.maxX + 30) / BUCKET); b++) { if (!grid.has(b)) grid.set(b, []); grid.get(b).push(i); } });
-    const near = x => grid.get(Math.floor(x / BUCKET)) || [];
-    // groundY(x): the main trail. groundY(x, y): the first surface at or below height y (so a ledge counts when you're on it)
-    function groundY(x, y) {
-      let main = Infinity, under = Infinity;
-      for (const i of near(x)) {
-        const s = segs[i]; if (s.x2 - s.x1 < 0.5) continue;
-        if (x >= s.x1 && x <= s.x2) { const v = s.y1 + (s.y2 - s.y1) * (x - s.x1) / (s.x2 - s.x1); if (!s.layer) main = Math.min(main, v); if (y !== undefined && v >= y - 6) under = Math.min(under, v); }
-      }
-      return y === undefined || under === Infinity ? main : under;
-    }
-    function closest(px, py) {
-      let bd = Infinity, bx = 0, by = 0, bs = null;
-      for (const i of near(px)) {
-        const s = segs[i], dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = dx * dx + dy * dy;
-        let k = L ? ((px - s.x1) * dx + (py - s.y1) * dy) / L : 0; k = Math.max(0, Math.min(1, k));
-        const cx = s.x1 + dx * k, cy = s.y1 + dy * k, d = (px - cx) ** 2 + (py - cy) ** 2;
-        if (d < bd) { bd = d; bx = cx; by = cy; bs = s; }
-      }
-      return { d: Math.sqrt(bd), x: bx, y: by, s: bs };
-    }
-
-    // per-substep units (2 substeps per 60Hz frame)
-    const SUB = 2, G = 0.105 * (T.M.grav || 1), MAXV = 5.4, ACC = 0.27, WB = 70;
-    const FADE = 0.75, F0 = +(globalThis.__F0 ?? 0.05), FB = +(globalThis.__FB ?? 0.5), FA = +(globalThis.__FA ?? 0.42), FA2 = +(globalThis.__FA2 ?? 0.3), KP = +(globalThis.__KP ?? 0.01), KW = +(globalThis.__KW ?? 0.09);
-    const BS = 0.045, SHIFT = 18, GL = 0.006;   // how far the rider's weight slides fore/aft, and how much direct ground lean torque is left
-    const HEAD = { x: -2, y: -62 };   // the rider's weight: a little high, and it slides fore/aft with the lean (the head itself is checked separately)
-    const S = {
-      T, segs, groundY, closest,
-      p: [], kid: false, crashed: 0, crashWhy: '', airF: 0, flipAcc: 0, lastAng: 0, airMax: 0,
-      t: 0, started: false, finished: false, faults: 0, flips: 0, bestAir: 0, cpIdx: 0,
-      contact: [false, false], normals: [null, null], spin: [0, 0], spinV: [0, 0], wind: 0, inWind: false,
-      events: [], speed: 0, gas: 0, lean: 0, body: 0, drive: 0, accS: 0, onSurf: ['dirt', 'dirt']
-    };
-    function place(x) {
-      const yR = groundY(x - WB / 2), yF = groundY(x + WB / 2);
-      const a = Math.atan2(yF - yR, WB), c = Math.cos(a), s = Math.sin(a);
-      const mx = x, my = (yR + yF) / 2 - 19;
-      const loc = [[-WB / 2, 0, 18, 1], [WB / 2, 0, 18, 1], [HEAD.x, HEAD.y, 13, 1.4]];
-      S.p = loc.map(([lx, ly, r, m]) => { const wx = mx + lx * c - ly * s, wy = my + lx * s + ly * c; return { x: wx, y: wy, px: wx, py: wy, r, m }; });
-      S.sticks = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => [a, b, Math.hypot(S.p[a].x - S.p[b].x, S.p[a].y - S.p[b].y)]);
-      S.lastAng = angle(); S.flipAcc = 0; S.airF = 0; S.crashed = 0; S.spinV = [0, 0];
-    }
-    function angle() { const [R, F] = S.p; return Math.atan2(F.y - R.y, F.x - R.x); }
-    function mid() { const [R, F] = S.p; return { x: (R.x + F.x) / 2, y: (R.y + F.y) / 2 }; }
-    function windAt(x, t) {
-      for (const w of T.M.wind) if (x > w.x1 && x < w.x2) {
-        const g = 0.5 + 0.5 * Math.sin(t * 0.021) * Math.sin(t * 0.0073 + 1);
-        return -(0.002 + 0.0055 * Math.max(0, g));   // headwind, per substep
-      }
-      return 0;
-    }
-    function respawn() {
-      const c = T.M.checkpoints[S.cpIdx - 1];
-      place(c ? c.x + 30 : T.M.start);
-      S.events.push({ k: 'respawn' });
-    }
-    function crash(why) {
-      if (S.crashed) return;
-      S.crashed = 1; S.crashWhy = why; S.faults++;
-      S.events.push({ k: 'crash', why });
-    }
-
-    function substep(inp) {
-      const [R, F, H] = S.p;
-      const md = mid();
-      S.wind = windAt(md.x, S.t); S.inWind = S.wind !== 0;
-      // integrate
-      for (const q of S.p) {
-        const vx = (q.x - q.px) * 0.9995, vy = (q.y - q.py) * 0.9995;
-        q.px = q.x; q.py = q.y;
-        q.x += vx + S.wind * (q === H ? 1.6 : 1); q.y += vy + G;
-      }
-      const alive = !S.crashed && !S.finished;
-      const gas = alive ? inp.gas : 0, brake = alive ? inp.brake : 0, lean = alive ? inp.lean : 0;
-      const air = !S.contact[0] && !S.contact[1];
-      // angular control: lean steers how fast the bike rotates
-      {
-        const cx = (R.x * R.m + F.x * F.m + H.x * H.m) / (R.m + F.m + H.m), cy = (R.y * R.m + F.y * F.m + H.y * H.m) / (R.m + F.m + H.m);
-        const ax = F.x - R.x, ay = F.y - R.y, L = Math.hypot(ax, ay);
-        const w = (ax * ((F.y - F.py) - (R.y - R.py)) - ay * ((F.x - F.px) - (R.x - R.px))) / (L * L);
-        let target = null, gain = 0;
-        // body english: on the ground the robot shifts its own weight against a wheelie or a nose-dive, like a real rider
-        let body = lean;
-        if (!air && alive && !S.kid) {
-          const sl = Math.atan2(groundY(md.x + 30, md.y) - groundY(md.x - 30, md.y), 60);
-          if (isFinite(sl)) {
-            let err = sl - angle(); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
-            const e = Math.abs(err) < 0.2 ? 0 : err - Math.sign(err) * 0.2;
-            body = lean + Math.max(-0.3, Math.min(0.3, e * 1.2)) * (1 - Math.abs(lean));   // a subtle helper: holding the front down is your job
-          }
-        }
-        S.body += (body - S.body) * BS;
-        if (Math.abs(body) > 0.05) { target = body * (air ? 0.038 : GL); gain = air ? 0.045 : 0.026; }
-        else if (S.kid && alive) {
-          // kid mode: gently line the bike up with the ground below
-          const gx = md.x, sl = Math.atan2(groundY(gx + 30, md.y) - groundY(gx - 30, md.y), 60);
-          const want = isFinite(sl) ? sl * (air ? 0.7 : 1) : 0;
-          let err = want - angle(); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
-          target = Math.max(-0.03, Math.min(0.03, err * 0.06)); gain = air ? 0.06 : 0.02;
-        }
-        let dw = target !== null ? (target - w) * gain : 0;
-        // throttle torque lifts the front end (gravity pulls it back down); a fresh stab of gas pops it; leaning back adds to it
-        if (alive && gas && S.contact[0]) {
-          const sl = Math.atan2(groundY(md.x + 30, md.y) - groundY(md.x - 30, md.y), 60), up = isFinite(sl) ? sl - angle() : 0;
-          const fade = Math.max(0, Math.min(1, 1 - up / FADE));   // past the balance point the throttle stops lifting it further
-          // how high the front wants to ride: gas, how hard you're accelerating, and where your weight is
-          const wb = -S.body;   // +1 = weight all the way back, -1 = all the way forward
-          const want = Math.max(0, Math.min(1.3, gas * (F0 + FB * wb + S.accS * (FA + FA2 * wb))));
-          if (want > 0.02 || up > 0.02) dw += (-(want - up) * KP - w * KW) * (up > want ? 0.5 : 1);   // (positive w = nose going down)
-        }
-        // a heavy bike: rotation settles on its own unless you're steering it
-        dw -= w * (air ? (Math.abs(lean) < 0.05 ? 0.006 : 0) : (Math.abs(lean) < 0.05 ? 0.03 : 0.02));
-        if (S.kid && alive && !air) { const a = angle(), gs = Math.atan2(groundY(md.x + 30, md.y) - groundY(md.x - 30, md.y), 60); if (Math.abs(a - gs) > 0.9) dw = ((gs - a) * 0.05 - w) * 0.2; }
-        S.accS += (Math.min(1, S.drive / ACC) - S.accS) * 0.05; S.drive = 0;
-        if (dw) {
-          for (const q of S.p) { const rx = q.x - cx, ry = q.y - cy; q.px -= -ry * dw; q.py -= rx * dw; }
-        }
-      }
-      // rigid-ish frame
-      {
-        const hx = HEAD.x + S.body * SHIFT, hy = HEAD.y + Math.abs(S.body) * 5;   // lean forward/back slides the weight over the bike (and crouches a bit)
-        S.sticks[1][2] = Math.hypot(hx + WB / 2, hy); S.sticks[2][2] = Math.hypot(hx - WB / 2, hy);
-      }
-      for (let it = 0; it < 6; it++) for (const [a, b, len] of S.sticks) {
-        const A = S.p[a], B = S.p[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1e-6;
-        const diff = (d - len) / d * (b === 2 ? 0.55 : 1), wa = B.m / (A.m + B.m), wb = A.m / (A.m + B.m);
-        A.x += dx * diff * wa; A.y += dy * diff * wa; B.x -= dx * diff * wb; B.y -= dy * diff * wb;
-      }
-      // wheels vs ground
-      for (let i = 0; i < 2; i++) {
-        const q = S.p[i], c = closest(q.x, q.y);
-        S.contact[i] = false;
-        if (c.s && c.d < q.r + 1.5) {
-          let nx = (q.x - c.x) / (c.d || 1), ny = (q.y - c.y) / (c.d || 1);
-          if (c.d < 1e-3) { nx = 0; ny = -1; }
-          if (c.d < q.r) { q.x = c.x + nx * q.r; q.y = c.y + ny * q.r; }
-          S.contact[i] = true; S.normals[i] = [nx, ny]; S.onSurf[i] = c.s.t;
-          let vx = q.x - q.px, vy = q.y - q.py;
-          const vn = vx * nx + vy * ny, tx = -ny, ty = nx;
-          let vt = vx * tx + vy * ty;
-          const vnOut = vn < 0 ? -vn * 0.12 : vn;
-          if (i === 0 && gas) { if (vt < MAXV) { const v0 = vt; vt = Math.min(MAXV, vt + ACC * gas * (c.s.t === 'rock' ? 0.8 : 1)); S.drive += vt - v0; } }
-          if (brake) vt *= 1 - 0.07 * brake;
-          else if (!(i === 0 && gas)) vt *= c.s.t === 'road' ? 0.9992 : 0.998;
-          vx = nx * vnOut + tx * vt; vy = ny * vnOut + ty * vt;
-          q.px = q.x - vx; q.py = q.y - vy;
-          S.spinV[i] = vt / q.r;
-        } else if (i === 0) {
-          S.spinV[0] = gas ? Math.min(0.35, S.spinV[0] + 0.02) : S.spinV[0] * 0.99;
-        } else S.spinV[1] *= 0.995;
-        S.spin[i] += S.spinV[i];
-      }
-      // head / body hitting the ground = crash
-      {
-        const c = closest(H.x, H.y);
-        if (c.s && c.d < H.r) {
-          if (S.kid || !alive || c.s.layer) { const nx = (H.x - c.x) / (c.d || 1), ny = (H.y - c.y) / (c.d || 1); H.x = c.x + nx * H.r; H.y = c.y + ny * H.r; H.px = H.x; H.py = H.y; }
-          else crash('head');
-        }
-      }
-    }
-
-    function step(inp) {
-      S.events.length = 0;
-      S.gas = inp.gas; S.lean = inp.lean;
-      if (!S.started && (inp.gas || Math.abs(inp.lean) > 0.3)) S.started = true;
-      if (S.started && !S.finished) S.t++;
-      if (inp.reset && !S.crashed && !S.finished) { S.faults++; respawn(); return S; }
-      for (let k = 0; k < SUB; k++) substep(inp);
-      const [R, F, H] = S.p, md = mid();
-      // the rider's actual head (above the weight point, moving with the body lean) hitting the ground = crash
-      if (!S.kid && !S.crashed && !S.finished) {
-        const a = angle(), c = Math.cos(a), s = Math.sin(a), lx = 2 + S.body * 14, ly = -73;
-        const hx = md.x + lx * c - ly * s, hy = md.y + lx * s + ly * c, ch = closest(hx, hy);
-        if (ch.s && ch.d < 10 && !ch.s.layer) crash('head');   // bonking the secret ledge from below just knocks you back down
-      }
-      S.speed = Math.hypot(md.x - (R.px + F.px) / 2, md.y - (R.py + F.py) / 2) * SUB;
-      // water
-      for (const g of T.M.gaps) if (md.x > g.x1 - 20 && md.x < g.x2 + 20 && Math.min(R.y, F.y) > g.water - 70) { crash('water'); break; }
-      // air time + flips
-      const a = angle(); let da = a - S.lastAng; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; S.lastAng = a;
-      const air = !S.contact[0] && !S.contact[1];
-      if (air && !S.crashed) { S.airF++; S.flipAcc += da; }
-      else {
-        if (S.airF > 0 && !S.crashed) {
-          const n = Math.floor((Math.abs(S.flipAcc) + 0.9) / (Math.PI * 2));
-          if (n > 0) { S.flips += n; S.events.push({ k: 'flip', n, back: S.flipAcc < 0 }); }
-          if (S.airF > 36) { S.bestAir = Math.max(S.bestAir, S.airF); S.events.push({ k: 'air', f: S.airF }); }
-        }
-        S.airF = 0; S.flipAcc = 0;
-      }
-      // checkpoints / finish
-      const cps = T.M.checkpoints;
-      while (S.cpIdx < cps.length && md.x > cps[S.cpIdx].x && !S.crashed) { S.cpIdx++; S.events.push({ k: 'cp', n: S.cpIdx }); }
-      if (!S.finished && !S.crashed && md.x > T.M.finish) { S.finished = true; S.events.push({ k: 'finish' }); }
-      if (S.crashed) { S.crashed++; if (S.crashed > 80) respawn(); }
-      return S;
-    }
-    S.crash = crash; S.place = place; S.step = step; S.angle = angle; S.mid = mid; S.respawn = respawn;
-    S.restart = () => { S.t = 0; S.started = false; S.finished = false; S.faults = 0; S.flips = 0; S.bestAir = 0; S.cpIdx = 0; place(T.M.start); };
-    place(T.M.start);
-    return S;
+  // the bike: the shared Throttle Bots physics (bike-physics.js). Everyone rides the all-rounder.
+  const BIKE = window.Game.BikePhysics.BIKES.scrapper;
+  function createSim(track) { return window.Game.BikePhysics.createSim(track, BIKE); }
+  // how high the front is up in a wheelie (radians above the ground's slope), 0 when not wheelieing
+  function wheelieUp(sim) {
+    if (!sim.contact[0] || sim.contact[1]) return 0;
+    const m = sim.mid(), a = sim.groundY(m.x - 30, m.y), b = sim.groundY(m.x + 30, m.y), sl = isFinite(a) && isFinite(b) ? Math.atan2(b - a, 60) : 0;
+    return Math.max(0, sl - sim.angle());
   }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // send a rider to checkpoint idx (1 = the first one, 0 = the start) and drop them in there
+  function toCp(sim, idx) { sim.cpIdx = idx; sim.lastCp = sim.T.M.checkpoints[idx - 1] || null; sim.respawn(); }
 
   // ---------------- shared state ----------------
   const W = 960, H = 520; const SC = 0.86;
@@ -654,36 +460,109 @@ window.Game.Trail = (function () {
   }
 
   function drawBike(r, t, lane) {
-    const sim = r.sim, p = r.p, [R, F] = sim.p, a = sim.angle(), mx = (R.x + F.x) / 2, my = (R.y + F.y) / 2 + lane;
-    const crashed = !!sim.crashed, L = sim.body, air = !sim.contact[0] && !sim.contact[1], gas = sim.gas;
-    const plastic = p.neonColor || '#ff6d00', neon = p.accentColor || '#00e5ff', tagCol = p.neonColor || '#00e5ff';
-    ctx.save(); if (r.ghost) ctx.globalAlpha = 0.45;
-    // a shadow in the player's colour on the ground below the bike (shrinks as the bike flies higher)
+      const sim = r.sim, p = r.p, f = sim.frame(), [R0, F0] = sim.p, bike = BIKE;
+      const v = { R: { x: R0.x, y: R0.y + lane }, F: { x: F0.x, y: F0.y + lane }, O: { x: f.ox, y: f.oy + lane }, a: sim.angle(), spin: sim.spin, body: sim.body, speed: sim.speed,
+        air: !sim.contact[0] && !sim.contact[1], airF: sim.airF, gas: sim.gas && !sim.crashed ? 1 : 0, crashed: !!sim.crashed, brake: sim.brakeIn || 0, up: wheelieUp(sim) };
+      const opts = { ghost: r.ghost };
+      const plasticCol = p.neonColor || '#ff6d00', tagCol = p.neonColor || '#00e5ff';
+    const { R, F, a } = v, O = v.O || { x: (R.x + F.x) / 2, y: (R.y + F.y) / 2 }, mx = O.x, my = O.y, L = v.body;
+    const plastic = plasticCol, neon = p.accentColor || '#00e5ff', st = bike.style;
+    ctx.save(); if (opts.ghost) ctx.globalAlpha = 0.38;
+    // shadow on the ground (shrinks as you fly higher)
     { const gy = world.groundY(mx, my - 30); if (isFinite(gy) && gy - my < 600) { const k = Math.max(0.35, 1 - (gy - my) / 500); ctx.save(); ctx.globalAlpha *= 0.5 * k + 0.15; ctx.fillStyle = tagCol; ctx.beginPath(); ctx.ellipse(mx, gy + 2, 52 * k, 7 * k, 0, 0, 7); ctx.fill(); ctx.restore(); } }
-    drawWheel(R.x, R.y + lane, 18, sim.spin[0]); drawWheel(F.x, F.y + lane, 18, sim.spin[1]);
+    const wr = bike.wr || 18, sx = Math.hypot(F.x - R.x, F.y - R.y) / 70, sy = 1 + (sx - 1) * 0.45;
+    drawWheel(R.x, R.y, wr, v.spin[0]); drawWheel(F.x, F.y, wr, v.spin[1]);
     ctx.save(); ctx.translate(mx, my); ctx.rotate(a);
-    const comp = Math.sin(t * 0.9) * (sim.speed > 1 && !air ? 0.6 : 0);
-    capsule(-35, 0, -6, -13, 5, '#37474f');
-    capsule(-14, -9, -10, -28, 4, '#cfd8dc'); capsule(-13, -13, -11, -22, 6, '#ffb300', '#3e2723');
-    rr(-14, -24, 22, 15, 3); ctx.fillStyle = '#263238'; ctx.fill(); ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#455a64'; for (let k = 0; k < 4; k++) ctx.fillRect(-11 + k * 5, -22, 3, 11);
+    ctx.save(); ctx.scale(sx, sy);   // the bike frame stretches to the wheelbase
+    // where the wheels really are (in this drawing's coordinates): the suspension moves them
+    const ca = Math.cos(a), sa = Math.sin(a), loc = P => [((P.x - mx) * ca + (P.y - my) * sa) / sx, (-(P.x - mx) * sa + (P.y - my) * ca) / sy];
+    const [arx, ary] = loc(R), [afx, afy] = loc(F);
+    // swingarm + rear shock
+    // swingarm: pivots on the frame
+    capsule(arx, ary, -6, -13, st === 'electric' ? 3.5 : 5.5, '#37474f');
+    servo(-6, -13, 3, '#78909c');
+
+    // engine
+    const eng = st === 'rocket' ? 1.25 : (st === 'electric' ? 0.7 : 1);
+    ctx.save(); ctx.translate(-3, -16); ctx.scale(eng, eng);
+    rr(-11, -8, 22, 15, 3); ctx.fillStyle = '#263238'; ctx.fill(); ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#455a64'; for (let k = 0; k < 4; k++) ctx.fillRect(-8 + k * 5, -6, 3, 11);
+    ctx.restore();
     servo(-3, -12, 3.5, '#607d8b');
-    ctx.strokeStyle = '#15171c'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4, -18); ctx.quadraticCurveTo(-10, -6, -30, -24); ctx.stroke();
-    ctx.strokeStyle = '#b0bec5'; ctx.lineWidth = 4; ctx.stroke();
-    capsule(-8, -14, 20, -32 + comp, 4, '#455a64'); capsule(-26, -30, 20, -32 + comp, 4, '#455a64'); capsule(-8, -14, -26, -30, 3.5, '#455a64');
-    capsule(20, -34 + comp, 29, -14, 5, '#cfd8dc'); capsule(28, -16 + comp * 0.3, 35, 0, 7, '#ffb300', '#3e2723');
+    // exhaust (rocket: twin pipes with flame; electric: none)
+    if (st !== 'electric') { ctx.strokeStyle = '#15171c'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4, -18); ctx.quadraticCurveTo(-10, -6, -30, -24); ctx.stroke();
+    ctx.strokeStyle = '#b0bec5'; ctx.lineWidth = 4; ctx.stroke(); }
+    else { rr(-16, -26, 26, 16, 3); ctx.fillStyle = '#212121'; ctx.fill(); ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = v.gas ? '#76ff03' : '#33691e'; ctx.fillRect(-12, -21, 4, 6); ctx.fillStyle = '#ffd740'; ctx.beginPath(); ctx.moveTo(2, -24); ctx.lineTo(-2, -17); ctx.lineTo(1, -17); ctx.lineTo(-1, -12); ctx.lineTo(4, -19); ctx.lineTo(1, -19); ctx.closePath(); ctx.fill(); }
+    if (st === 'rocket') {
+      ctx.strokeStyle = '#15171c'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(4, -20); ctx.quadraticCurveTo(-10, -10, -32, -30); ctx.stroke(); ctx.strokeStyle = '#ffcc80'; ctx.lineWidth = 4; ctx.stroke();
+      if (v.gas && !opts.ghost) { const f = 6 + Math.random() * 8; ctx.fillStyle = 'rgba(255,145,0,0.85)'; ctx.beginPath(); ctx.moveTo(-31, -33); ctx.lineTo(-31 - f, -31 - f * 0.4); ctx.lineTo(-30, -27); ctx.fill(); ctx.fillStyle = 'rgba(255,235,59,0.9)'; ctx.beginPath(); ctx.moveTo(-31, -31); ctx.lineTo(-31 - f * 0.5, -30 - f * 0.2); ctx.lineTo(-30, -28); ctx.fill(); }
+    }
+    // frame + forks
+    const fw = st === 'electric' ? 3 : 4;
+    capsule(-8, -14, 20, -32, fw, '#455a64'); capsule(-26, -30, 20, -32, fw, '#455a64'); capsule(-8, -14, -26, -30, fw - 0.5, '#455a64');
+    // forks: silver tubes fixed to the frame, the yellow legs (holding the axle) slide up over them
+    { const fdx = 15 / Math.hypot(15, 34), fdy = 34 / Math.hypot(15, 34);
+      capsule(20, -34, 20 + fdx * 30, -34 + fdy * 30, 5, '#cfd8dc');
+      capsule(afx - fdx * 22, afy - fdy * 22, afx, afy, st === 'goat' ? 8 : 7, st === 'electric' ? '#4fc3f7' : '#ffb300', '#3e2723');
+      ctx.fillStyle = '#263238'; ctx.fillRect(afx - fdx * 22 - 3.5, afy - fdy * 22 - 1, 7, 2.5); }   // fork seal
+    // rear shock: a coil-over from the frame down to the swingarm. The damper body is a fixed length;
+    // the chrome shaft slides out of it, and the coil spring (top collar to the bottom perch) squashes as it compresses.
+    { const sbx = -6 + (arx + 6) * 0.38, sby = -13 + (ary + 13) * 0.38, stx = -11.5, sty = -29;
+      const L = Math.hypot(sbx - stx, sby - sty), ux = (sbx - stx) / L, uy = (sby - sty) / L, nx = -uy, ny = ux;
+      const P = (u, s) => [stx + ux * u + nx * s, sty + uy * u + ny * s];
+      const springCol = st === 'electric' ? '#4fc3f7' : (st === 'rocket' ? '#ff5252' : '#ffb300');
+      // lengths are set at normal ride height, so the spring covers the lower 5/8 there and squashes from it
+      const Lr = Math.hypot(-6 + (-35 + 6) * 0.38 - stx, -13 + 13 * 0.38 - sty);
+      const BODY = Math.min(L - 2.5, Lr * 0.6), R = 2.3, c0 = Lr * 0.375, c1 = L - 1.8, n = 5, pitch = (c1 - c0) / n;
+      // piggyback reservoir, tucked behind the shock
+      { const [r0x, r0y] = P(1.2, 3.1), [r1x, r1y] = P(c0 - 1, 3.1); capsule(r0x, r0y, r1x, r1y, 1.7, '#455a64'); ctx.fillStyle = '#cfd8dc'; ctx.beginPath(); ctx.arc(r0x, r0y, 1, 0, 7); ctx.fill(); }
+      // back half of each coil (dark, behind the body)
+      ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(20,20,24,0.9)'; ctx.lineWidth = 1.5;
+      for (let k = 0; k < n; k++) { const u = c0 + k * pitch; const [ax, ay] = P(u + pitch * 0.5, R), [bx, by] = P(u + pitch, -R); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); }
+      capsule(...P(BODY - 1, 0), sbx, sby, 1.4, '#e0e6ea');                 // chrome shaft
+      capsule(stx, sty, ...P(BODY, 0), 3.4, '#2b3238', '#111');            // damper body
+      { const [hx, hy] = P(1.6, 0); ctx.strokeStyle = '#90a4ae'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx + nx * 2.2, hy + ny * 2.2); ctx.lineTo(hx - nx * 2.2, hy - ny * 2.2); ctx.stroke(); }
+      // spring collars: the threaded preload collar at the top, the perch at the bottom
+      for (const [u, w] of [[c0 - 0.6, R + 0.7], [c1 + 0.5, R + 0.4]]) { const [ax, ay] = P(u, w), [bx, by] = P(u, -w); ctx.strokeStyle = '#111'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.strokeStyle = '#b0bec5'; ctx.lineWidth = 1.4; ctx.stroke(); }
+      // front half of each coil (bright, over the body)
+      for (let k = 0; k < n; k++) { const u = c0 + k * pitch; const [ax, ay] = P(u, -R), [bx, by] = P(u + pitch * 0.5, R);
+        ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        ctx.strokeStyle = springCol; ctx.lineWidth = 1.2; ctx.stroke(); }
+      servo(stx, sty, 1.8, '#78909c'); servo(sbx, sby, 1.8, '#607d8b'); }   // mounting eyes
+    // plastics: tank, rear fender, front fender
     ctx.fillStyle = plastic; ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-6, -30); ctx.quadraticCurveTo(6, -42, 18, -34); ctx.lineTo(12, -24); ctx.lineTo(-6, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-6, -30); ctx.quadraticCurveTo(6, st === 'rocket' ? -45 : -42, 18, -34); ctx.lineTo(12, -24); ctx.lineTo(-6, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-28, -33); ctx.lineTo(-52, -38); ctx.lineTo(-48, -32); ctx.lineTo(-24, -27); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(28, -24); ctx.quadraticCurveTo(40, -28, 50, -20); ctx.lineTo(46, -17); ctx.quadraticCurveTo(38, -22, 30, -19); ctx.closePath(); ctx.fill(); ctx.stroke();
+    { const ox = afx - 35, oy = afy; ctx.beginPath(); ctx.moveTo(28 + ox, -24 + oy); ctx.quadraticCurveTo(40 + ox, -28 + oy, 50 + ox, -20 + oy); ctx.lineTo(46 + ox, -17 + oy); ctx.quadraticCurveTo(38 + ox, -22 + oy, 30 + ox, -19 + oy); ctx.closePath(); ctx.fill(); ctx.stroke(); }   // front fender rides on the fork legs
+    // racing stripe on the tank in the rider's colour
+    ctx.strokeStyle = neon; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-3, -29); ctx.quadraticCurveTo(6, -37, 15, -32); ctx.stroke();
+    if (st === 'goat') { ctx.fillStyle = '#5d4037'; ctx.fillRect(-50, -44, 20, 4); ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 1.5; ctx.strokeRect(-50, -44, 20, 4); }   // luggage rack
     ctx.fillStyle = '#1b1c20'; rr(-30, -37, 28, 6, 3); ctx.fill();
-    ctx.fillStyle = '#eceff1'; rr(19, -46, 11, 11, 2); ctx.fill(); ctx.stroke();
+    // number plate
+    ctx.fillStyle = '#eceff1'; ctx.strokeStyle = '#15171c'; ctx.lineWidth = 2; rr(19, -46, 11, 11, 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = neon; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center'; ctx.fillText(String((p.slot ?? 0) + 1), 24.5, -37.5);
-    capsule(17, -36 + comp, 15, -46, 3, '#90a4ae');
+    capsule(17, -36, 15, -46, 3, '#90a4ae');
     ctx.fillStyle = '#15171c'; ctx.fillRect(11, -49, 8, 4);
-    if (!crashed) {
-      const crouch = air ? 3 : (sim.speed > 6 ? 2 : 0);
-      const hip = [-13 + L * 12, -38 + crouch + Math.abs(L) * 2], sh = [-2 + L * 21, -58 + Math.abs(L) * 7 + crouch], grip = [15, -47], peg = [-5, -13];
+    ctx.restore();
+    if (!v.crashed) {
+      const crouch = v.air ? 3 : (v.speed > 6 ? 2 : 0);
+      let hip = [-13 * sx + L * 12, -38 * sy + crouch + Math.abs(L) * 2], sh = [-2 * sx + L * 21, -58 * sy + Math.abs(L) * 7 + crouch];
+      const grip = [15 * sx, -47 * sy], peg = [-5 * sx, -13 * sy];
+      // wheelies: the torso stays fairly upright in the WORLD (reclined back a bit) while the bike rises under it,
+      // and the hips slide back along the seat the higher the nose goes (like the 12 O'Clock riders)
+      const upA = v.up || 0, hi = clamp((upA - 0.9) / 0.4, 0, 1);
+      if (upA > 0.15) {
+        const hb = clamp((upA - 0.15) / 0.35, 0, 1), slide = clamp((upA - 0.3) / 1.0, 0, 1);
+        const hipT = [(-13 - 15 * slide) * sx, (-38 - 2 * slide) * sy];
+        const rec = 0.3 + 0.25 * slide, wdx = -Math.sin(rec), wdy = -Math.cos(rec);
+        const ca2 = Math.cos(-a), sa2 = Math.sin(-a), bdx = wdx * ca2 - wdy * sa2, bdy = wdx * sa2 + wdy * ca2;
+        const shT = [hipT[0] + bdx * 24, hipT[1] + bdy * 24];
+        hip = [hip[0] + (hipT[0] - hip[0]) * hb, hip[1] + (hipT[1] - hip[1]) * hb];
+        sh = [sh[0] + (shT[0] - sh[0]) * hb, sh[1] + (shT[1] - sh[1]) * hb];
+      }
+      // rear brake pedal (left foot, the side we see): the boot always covers it and presses it when you brake
+      const brk = clamp(v.brake || 0, 0, 1), pedalPiv = [-3 * sx, -11 * sy], pedalTip = [pedalPiv[0] + 9 * Math.cos(0.15 + brk * 0.45), pedalPiv[1] + 9 * Math.sin(0.15 + brk * 0.45)];
+      const nearFoot = [pedalTip[0] - 2, pedalTip[1] - 2];
       const k2 = ik(hip[0], hip[1], peg[0] + 2, peg[1], 16, 17, -1); capsule(hip[0], hip[1], k2[0], k2[1], 6, '#37474f'); capsule(k2[0], k2[1], peg[0] + 2, peg[1], 5, '#37474f');
       const e2 = ik(sh[0], sh[1], grip[0] - 2, grip[1], 15, 15, 1); capsule(sh[0], sh[1], e2[0], e2[1], 5, '#37474f'); capsule(e2[0], e2[1], grip[0] - 2, grip[1], 4.5, '#37474f');
       const tx = sh[0] - hip[0], ty = sh[1] - hip[1], ta = Math.atan2(ty, tx), tl = Math.hypot(tx, ty);
@@ -694,29 +573,37 @@ window.Game.Trail = (function () {
       ctx.fillStyle = '#cfd8dc'; [[4, -4], [tl - 4, -4], [4, 5], [tl - 4, 5]].forEach(([bx, by]) => { ctx.beginPath(); ctx.arc(bx, by, 1.2, 0, 7); ctx.fill(); });
       ctx.restore();
       servo(hip[0], hip[1], 4.5);
-      const k1 = ik(hip[0], hip[1], peg[0], peg[1], 16, 17, -1);
-      capsule(hip[0], hip[1], k1[0], k1[1], 7, '#90a4ae'); capsule(k1[0], k1[1], peg[0], peg[1], 6, '#90a4ae');
-      capsule(k1[0] - 1, k1[1] + 2, peg[0] - 1, peg[1] - 3, 2.5, '#ffb300', '#3e2723');
+      capsule(pedalPiv[0], pedalPiv[1], pedalTip[0], pedalTip[1], 2.5, brk > 0.1 ? '#ff5252' : '#b0bec5');   // brake pedal
+      const k1 = ik(hip[0], hip[1], nearFoot[0], nearFoot[1], 16 + hi * 2, 17 + hi * 2, -1);
+      capsule(hip[0], hip[1], k1[0], k1[1], 7, '#90a4ae'); capsule(k1[0], k1[1], nearFoot[0], nearFoot[1], 6, '#90a4ae');
+      capsule(k1[0] - 1, k1[1] + 2, nearFoot[0] - 1, nearFoot[1] - 3, 2.5, '#ffb300', '#3e2723');
       servo(k1[0], k1[1], 3.6);
-      ctx.fillStyle = '#263238'; rr(peg[0] - 5, peg[1] - 2, 11, 5, 2); ctx.fill();
-      const hd = [sh[0] + 4 + L * 4, sh[1] - 13];
+      ctx.fillStyle = '#263238'; rr(nearFoot[0] - 4, nearFoot[1] - 2, 11, 5, 2); ctx.fill();   // boot
+      const tdx = sh[0] - hip[0], tdy = sh[1] - hip[1], tdl = Math.hypot(tdx, tdy) || 1;
+      const hu = clamp(((v.up || 0) - 0.15) / 0.35, 0, 1);   // in a wheelie the head sits on top of the (world-upright) torso
+      const hd = [sh[0] + (4 + L * 4) * (1 - hu) + tdx / tdl * 13 * hu, sh[1] - 13 * (1 - hu) + tdy / tdl * 13 * hu];
       capsule(sh[0], sh[1], hd[0] - 1, hd[1] + 6, 4, '#546e7a');
-      ctx.save(); ctx.translate(hd[0], hd[1]); ctx.rotate(L * 0.15 - (air ? 0.08 : 0));
-      drawHead(p, air, Math.abs(a) > 1.2 && air, air && sim.airF > 30, gas, sim.speed, t);
+      ctx.save(); ctx.translate(hd[0], hd[1]); ctx.rotate(L * 0.15 - (v.air ? 0.08 : 0));
+      drawHead(p, v.air, Math.abs(v.a) > 1.2 && v.air, v.air && v.airF > 30, v.gas, v.speed, t);
       ctx.restore();
-      const e1 = ik(sh[0], sh[1], grip[0], grip[1], 15, 15, 1);
+      // near hand: on the bars, or (way up high, holding steady) off the bars waving, like the riders in the photos
+      let hand = grip;
+      if (hi > 0.85 && (v.speed || 0) > 1) {
+        const wave = Math.sin(t * 0.12) * 0.5, ww = [-Math.sin(0.9 + wave), -Math.cos(0.9 + wave) * 0.4 + 0.6];   // out to the side and down-ish, swinging
+        const ca2 = Math.cos(-a), sa2 = Math.sin(-a); hand = [sh[0] + (ww[0] * ca2 - ww[1] * sa2) * 28, sh[1] + (ww[0] * sa2 + ww[1] * ca2) * 28];
+      }
+      const e1 = ik(sh[0], sh[1], hand[0], hand[1], 15, 15, 1);
       servo(sh[0], sh[1], 4.5);
-      capsule(sh[0], sh[1], e1[0], e1[1], 6, '#90a4ae'); capsule(e1[0], e1[1], grip[0], grip[1], 5.5, '#90a4ae');
-      capsule(e1[0] + 1, e1[1] + 1.5, grip[0] - 1, grip[1] + 1.5, 1.2, neon, 'rgba(0,0,0,0)');
+      capsule(sh[0], sh[1], e1[0], e1[1], 6, '#90a4ae'); capsule(e1[0], e1[1], hand[0], hand[1], 5.5, '#90a4ae');
+      capsule(e1[0] + 1, e1[1] + 1.5, hand[0] - 1, hand[1] + 1.5, 1.2, neon, 'rgba(0,0,0,0)');
       servo(e1[0], e1[1], 3.4);
-      ctx.fillStyle = '#263238'; ctx.beginPath(); ctx.arc(grip[0], grip[1], 3.4, 0, 7); ctx.fill();
+      ctx.fillStyle = hand === grip ? '#263238' : neon; ctx.beginPath(); ctx.arc(hand[0], hand[1], 3.4, 0, 7); ctx.fill();
     }
     ctx.restore();
-    // name tag
-    if (!crashed) {
+    if (!v.crashed) {   // name tag
       ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#05030d';
       const tag = p.label + (r.kid ? ' ★' : '') + (p.isCpu || p.autoCpu ? ' CPU' : '');
-      ctx.strokeText(tag, mx, my - 96); ctx.fillStyle = tagCol; ctx.fillText(tag, mx, my - 96);
+      ctx.strokeText(tag, mx, my - 110); ctx.fillStyle = tagCol; ctx.fillText(tag, mx, my - 110);
     }
     ctx.restore();
   }
@@ -1055,8 +942,10 @@ window.Game.Trail = (function () {
       const [x1, y1] = P[i], [x2, y2] = P[i + 1]; if (x2 < viewL || x1 > viewR) continue;
       const ty = track.surf[i]; if (ty === 'cliff' || ty === 'water') continue;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = ty === 'base' ? '#455a64' : '#c5d7f5'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(x1, y1 + 5); ctx.lineTo(x2, y2 + 5); ctx.stroke();
+      if (ty === 'ice') { ctx.fillStyle = 'rgba(120,200,245,0.5)'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 + 14); ctx.lineTo(x1, y1 + 14); ctx.fill(); }
+      ctx.strokeStyle = ty === 'base' ? '#455a64' : (ty === 'ice' ? '#4fa8de' : '#c5d7f5'); ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(x1, y1 + 5); ctx.lineTo(x2, y2 + 5); ctx.stroke();
       ctx.strokeStyle = ty === 'base' ? '#ffd740' : '#ffffff'; ctx.lineWidth = ty === 'base' ? 2 : 2.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      if (ty === 'ice') { const gl = ((t * 3 + x1 * 0.5) % 600) / 600; if (gl < 0.15) { ctx.fillStyle = `rgba(255,255,255,${0.9 - gl * 6})`; ctx.fillRect(x1 + (x2 - x1) * gl * 6, y1 + 1, 6, 2); } }
       if (ty === 'moon' && i % 6 === 0 && Math.sin(t * 0.05 + i) > 0.6) { ctx.fillStyle = '#e1f5fe'; ctx.fillRect((x1 + x2) / 2, (y1 + y2) / 2 - 2, 2, 2); }   // ice glints
     }
     // crevasses: glowing ice walls dropping into the dark
@@ -1149,6 +1038,7 @@ window.Game.Trail = (function () {
     boss = null;
     if (chase) { boss = newBoss(); cam.x = boss.x - 100; return; }
     pop('COASTAL TRAIL — RACE TO THE ARCADE GRAVEYARD!', '#ffd740', 150, 1);
+    pop('LAND ON THE DOWNSLOPES · WHEELIE + BRAKE = 12 O\'CLOCK!', '#80deea', 170, 0.7);
     if (window.Game.Sound) { window.Game.Sound.startMusic(8); window.Game.Sound.overdrive && window.Game.Sound.overdrive(); }
   }
   function startChase() { start(0, true); }
@@ -1191,7 +1081,7 @@ window.Game.Trail = (function () {
   function update() {
     if (phase === 'ride') T++;
     // riders follow the squad: a robot who joins mid-ride gets a bike, one who bails leaves
-    squad.forEach(p => { if ((p.hp > 0 || p.downed) && !p.out && !riders.some(r => r.p === p)) { const r = makeRider(p, riders.length); r.sim.cpIdx = Math.max(0, leadCp()); r.sim.respawn(); riders.push(r); } });
+    squad.forEach(p => { if ((p.hp > 0 || p.downed) && !p.out && !riders.some(r => r.p === p)) { const r = makeRider(p, riders.length); toCp(r.sim, Math.max(0, leadCp())); riders.push(r); } });
     riders = riders.filter(r => squad.includes(r.p) && !r.p.out);
     if (!riders.length) { end(); return; }
     for (const r of riders) {
@@ -1223,6 +1113,12 @@ window.Game.Trail = (function () {
         }
         if (e.k === 'respawn') { r.debris = []; for (let k = 0; k < 14; k++) parts.push({ x: at.x + (Math.random() - 0.5) * 60, y: at.y - 40 + (Math.random() - 0.5) * 60, vx: 0, vy: -1, life: 30, max: 30, col: r.p.neonColor || '#80deea', sz: 3, g: 0 }); }
         if (e.k === 'flip') { pop(`${r.p.label}: ${e.n > 1 ? e.n + 'x ' : ''}${e.back ? 'BACKFLIP' : 'FRONTFLIP'}!`, '#ea80fc', 70, 0.85); teamScore += 100 * e.n; r.p.points = (r.p.points || 0) + 100 * e.n; if (window.Game.Sound) window.Game.Sound.powerup(); }
+        if (e.k === 'land' && !cpu && e.f > 24) {   // how well you matched the landing slope
+          const deg = Math.round(e.d * 180 / Math.PI);
+          if (e.d < 0.14) { award(r, 50); pop(`${r.p.label}: PERFECT LANDING +50`, '#76ff03', 60, 0.75); }
+          else if (e.d < 0.38) pop(`${r.p.label}: NICE LANDING`, '#ffd740', 50, 0.65);
+          else pop(`${r.p.label}: SKETCHY! ${deg}° ${e.nose ? 'NOSE DOWN' : 'NOSE UP'}`, '#ff8a65', 50, 0.65);
+        }
         if (e.k === 'cp' && !cpu) { if (window.Game.Sound) window.Game.Sound.melee && window.Game.Sound.melee(); }
         if (e.k === 'finish' && !r.place) {
           r.place = order.length + 1; r.time = T; order.push(r);
@@ -1231,6 +1127,9 @@ window.Game.Trail = (function () {
           if (window.Game.Sound) window.Game.Sound.powerup();
         }
       }
+      { const up = wheelieUp(r.sim);   // 12 O'CLOCK: hold the front way up (over 75 degrees), riding the rear brake
+        if (!cpu && up > 1.31 && !r.sim.crashed) { r.hi = (r.hi || 0) + 1; if (r.hi === 30) { award(r, 100); pop(`${r.p.label}: 12 O'CLOCK! +100`, '#ff5252', 70, 0.9); } }
+        else r.hi = 0; }
       if (r.sim.crashed) updateDebris(r);
       if (M.secret && !r.sim.crashed) {
         if (!r.secret && [0, 1].some(i => r.sim.contact[i] && r.sim.onSurf[i] === 'secret' && r.sim.normals[i] && r.sim.normals[i][1] < -0.5)) {   // riding on top of it, not bonking it from below
@@ -1259,7 +1158,7 @@ window.Game.Trail = (function () {
         if (lx - r.sim.mid().x > W / SC * 0.95) {
           let idx = 0; M.checkpoints.forEach((c, i) => { if (c.x < lx - 260) idx = i + 1; });
           if (boss && M.checkpoints[idx - 1] && M.checkpoints[idx - 1].x > boss.x - 300) idx = 0;
-          if (idx > r.sim.cpIdx) { r.sim.cpIdx = idx; r.sim.respawn(); r.catchups++; pop(`${r.p.label}: CATCH UP!`, r.p.neonColor || '#80deea', 50, 0.7); }
+          if (idx > r.sim.cpIdx) { toCp(r.sim, idx); r.catchups++; pop(`${r.p.label}: CATCH UP!`, r.p.neonColor || '#80deea', 50, 0.7); }
         }
       });
     }
