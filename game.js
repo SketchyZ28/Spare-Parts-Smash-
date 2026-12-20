@@ -1147,7 +1147,7 @@ function gameLoop(time) {
     const Levels = window.Game.Levels;
     if (Levels) Levels.drawUnder(time);
     if (window.Game.mode === 'battle' && window.Game.Battle) window.Game.Battle.drawUnder(time);
-    const Ult = window.Game.mode === 'battle' ? window.Game.Ultimate : null;
+    const Ult = (window.Game.mode === 'battle' || window.Game.mode === 'arena') ? window.Game.Ultimate : null;
     if (!isPaused && Ult) Ult.update(time);
     const ultFrozen = !!(Ult && Ult.frozen());
     if (!isPaused && !ultFrozen) {

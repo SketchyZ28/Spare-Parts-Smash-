@@ -33,8 +33,19 @@ window.Game.Ultimate = (function () {
   let stepFrame = 0;
 
   const battleOn = () => window.Game.mode === 'battle' && window.Game.Battle && window.Game.Battle.state.active;
+  // CAMPAIGN BOSSES: knock a boss down to a quarter health and its own Overdrive Core bursts out of its chest
+  const campaign = () => window.Game.mode === 'arena' && !(window.Game.Trail && window.Game.Trail.active);
+  const active = () => battleOn() || campaign();
   const st = () => window.Game.Battle.state;
-  const foesOf = p => window.Game.Battle.foesOf(p);
+  const foesOf = p => battleOn() ? window.Game.Battle.foesOf(p) : (typeof window.foesOf === 'function' ? window.foesOf(p) : enemies);
+  const bounds = () => battleOn() ? st().arena : { PL: cameraX + 50, PR: cameraX + canvas.width - 50 };
+  // the boss whose core can pop: the Cortex only in its last (spider) form; otherwise any normal boss
+  function mainBoss() {
+    const spider = enemies.find(e => e.cortexSpider && e.hp > 0 && !e.cortexDying && !e.decoyDone);
+    if (spider) return spider;
+    if (enemies.some(e => (e.cortexTank || e.cortexBody || e.cortexGuard) && e.hp > 0)) return null;
+    return enemies.find(e => e.isBoss && e.hp > 0 && !e.isDrone) || null;
+  }
   const alive = f => f && !f.out && f.hp > 0 && !(f.respawnT > 0) && !f.falling;
   const kindFor = f => KINDS[f.armId] || KINDS.ripped;
 
@@ -48,7 +59,19 @@ window.Game.Ultimate = (function () {
   function hideWorldFx() { return !!U && U.phase === 'cut'; }
 
   // ---------------- Overdrive Core ----------------
-  function spawnCore() {
+  function spawnCore(from) {
+    if (from) {   // burst out of a boss's chest
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      core = { x: from.x, y: Math.max(290, Math.min(450, from.y)), z: 60, hp: 5, maxHp: 5, t: 0, vx: dir * 5.5, vy: (Math.random() - 0.5) * 2, hitCd: 25, flash: 10, life: Infinity, boss: from };
+      for (let k = 0; k < 3; k++) window.Game.Items.rings.push({ x: from.x, y: from.y - 60, r: 12 + k * 18, life: 18 + k * 5, color: ['#ffffff', '#ff4fd8', '#7ff6ff'][k] });
+      addSparks(from.x, from.y - 60, '#ff4fd8', 34); addSparks(from.x, from.y - 60, '#ffd740', 20);
+      from.stunned = Math.max(from.stunned || 0, 70); from.hitFlash = 10;
+      shakeTimer = Math.max(shakeTimer, 16);
+      snd('overdrive');
+      addPopup(cameraX + W() / 2, 232, `${from.bossName || 'THE BOSS'}'S OVERDRIVE CORE POPPED OUT!`, '#ff4fd8');
+      addPopup(cameraX + W() / 2, 258, 'SMASH IT FOR AN ULTIMATE!', '#ffd740');
+      return;
+    }
     const A = window.Game.Battle.ARENAS ? (st().arena) : { PL: 100, PR: 860 };
     const fromLeft = Math.random() < 0.5;
     core = { x: fromLeft ? A.PL - 40 : A.PR + 40, y: 300 + Math.random() * 120, z: 80, hp: 5, maxHp: 5, t: 0,
@@ -75,17 +98,19 @@ window.Game.Ultimate = (function () {
     snd('overdrive');
     by.ultReady = true; by.ultDelay = 50 + Math.floor(Math.random() * 110);
     addPopup(by.x, by.y - 150, 'ULTIMATE READY!', '#ffd740');
-    if (!by.isCpu) addPopup(W() / 2, 190, `${by.label}: PRESS SPECIAL TO UNLEASH!`, '#ff4fd8');
+    if (!by.isCpu) addPopup((battleOn() ? 0 : cameraX) + W() / 2, 190, `${by.label}: PRESS SPECIAL TO UNLEASH!`, '#ff4fd8');
   }
 
   function updateCore() {
     if (!core) {
+      if (!battleOn()) return;
       if (squad.some(f => f.ultReady) || U) return;
       if (st().countdown > 0 || st().over || !st().cfg || !st().cfg.items) return;
       if (--coreTimer <= 0) spawnCore();
       return;
     }
-    const A = st().arena;
+    if (core.boss && (core.boss.hp <= 0 || core.boss.cortexDying)) { addPopup(core.x, core.y - 110, 'CORE FIZZLED OUT', '#9fb0c8'); core = null; return; }
+    const A = bounds();
     core.t++; core.life--; if (core.hitCd > 0) core.hitCd--; if (core.flash > 0) core.flash--;
     // lazy drift, bouncing off the arena edges; it never sits still
     core.x += core.vx; core.y += core.vy;
@@ -118,7 +143,7 @@ window.Game.Ultimate = (function () {
   triggerAttack = function (attacker, forceKick = false) {
     const cdBefore = attacker ? attacker.attackCooldown : 0;
     const res = baseAttack(attacker, forceKick);
-    if (battleOn() && core && attacker && !attacker.ultReady && attacker.attackCooldown > (cdBefore || 0)) {
+    if (active() && core && attacker && attacker.isSquad !== false && (battleOn() || attacker.isSquad) && !attacker.ultReady && attacker.attackCooldown > (cdBefore || 0)) {
       const dx = core.x - attacker.x, dy = core.y - attacker.y;
       const ranged = !forceKick && ['laserBlaster', 'balloonGun'].includes(attacker.armId);
       const reach = ranged ? 460 : (attacker.armId === 'flamethrower' && !forceKick ? 170 : 115);
@@ -129,7 +154,7 @@ window.Game.Ultimate = (function () {
 
   // ---------------- firing ----------------
   function canFire(f) {
-    return f.ultReady && alive(f) && !U && !st().over && !(f.stunned > 0) && !(f.knockdownTimer > 0) && !f.carrying && !f.ridingTarget && !f.headRider && !f.carryingItem;
+    return f.ultReady && alive(f) && !U && !(battleOn() && st().over) && !(f.stunned > 0) && !(f.knockdownTimer > 0) && !f.carrying && !f.ridingTarget && !f.headRider && !f.carryingItem;
   }
 
   function fire(f) {
@@ -144,8 +169,8 @@ window.Game.Ultimate = (function () {
   // SPECIAL fires the Ultimate when you have one (instead of your normal special)
   const baseTrigger = window.Game.Specials.trigger;
   window.Game.Specials.trigger = function (f) {
-    if (battleOn() && U) return false;   // nothing else fires during an Ultimate
-    if (battleOn() && f && f.ultReady) { if (canFire(f)) fire(f); return; }
+    if (active() && U) return false;   // nothing else fires during an Ultimate
+    if (active() && f && f.ultReady) { if (canFire(f)) fire(f); return; }
     return baseTrigger.apply(this, arguments);
   };
 
@@ -162,6 +187,11 @@ window.Game.Ultimate = (function () {
     const u = U.user;
     U.foes.forEach(t => {
       if (t.out || t.respawnT > 0) return;
+      if (!battleOn()) {   // campaign: a real finisher - a third of a boss's health, flattens everyone else
+        damageFighter(t, t.isBoss ? Math.max(40, Math.round(t.maxHp * 0.33)) : 90, 0, '#ffffff', u);
+        if (!t.isDrone) { const dir = Math.sign(t.x - (ox ?? u.x)) || 1; t.kbVx = dir * (t.isBoss ? 3 : 8); t.vz = t.isBoss ? 5 : 9; t.z = Math.max(t.z || 0, 2); t.knockdownTimer = 50; t.stunned = 0; }
+        return;
+      }
       damageFighter(t, 26, 0, '#ffffff', u);
       const pct = t.pct || 0;
       const weight = { colossus: 0.78, bunker: 0.9, orb: 1.22, synth: 1 }[t.torsoId] || 1;
@@ -177,8 +207,10 @@ window.Game.Ultimate = (function () {
   const throttled = (t, key, every) => { const m = U.hits; const last = m.get(t.label + key) ?? -99; if (U.t - last < every) return false; m.set(t.label + key, U.t); return true; };
 
   // ---------------- per-frame ----------------
+  let campWave = -1;
   function update() {
     stepFrame++;
+    if (campaign()) return updateCampaign();
     if (!battleOn()) { core = null; U = null; return; }
     if (st().frame <= 1) { core = null; U = null; coreTimer = 1500; squad.forEach(f => { f.ultReady = false; }); }
     if (U) return stepU();
@@ -186,6 +218,19 @@ window.Game.Ultimate = (function () {
     // lose it when KO'd; CPUs fire theirs after a short beat if anyone is around
     squad.forEach(f => {
       if (f.ultReady && (f.out || f.respawnT > 0 || f.hp <= 0)) { f.ultReady = false; addPopup(W() / 2, 200, `${f.label} LOST THEIR ULTIMATE!`, '#ff4fd8'); }
+      if (f.ultReady && f.isCpu) { if (f.ultDelay > 0) f.ultDelay--; else if (canFire(f) && foesOf(f).some(alive)) fire(f); }
+    });
+  }
+
+  function updateCampaign() {
+    if (typeof wave === 'number' && wave !== campWave) { campWave = wave; core = null; U = null; squad.forEach(f => { f.ultReady = false; }); }
+    if (U) return stepU();
+    // final hits: at a quarter health the boss's own core bursts out of it (once per boss)
+    const boss = mainBoss();
+    if (boss && !boss._coreOut && !core && boss.hp <= boss.maxHp * 0.25) { boss._coreOut = true; spawnCore(boss); }
+    updateCore();
+    squad.forEach(f => {
+      if (f.ultReady && (f.hp <= 0 || f.downed)) { f.ultReady = false; addPopup(f.x, f.y - 120, `${f.label} LOST THE ULTIMATE!`, '#ff4fd8'); }
       if (f.ultReady && f.isCpu) { if (f.ultDelay > 0) f.ultDelay--; else if (canFire(f) && foesOf(f).some(alive)) fire(f); }
     });
   }
@@ -548,7 +593,7 @@ window.Game.Ultimate = (function () {
   }
 
   function draw(time) {
-    if (!battleOn()) return;
+    if (!active()) return;
     if (!U) { drawCore(time); drawReady(time); return; }
     ctx.save();
     if (U.phase === 'cut') drawCutIn(time);
@@ -562,6 +607,6 @@ window.Game.Ultimate = (function () {
   return {
     update, draw, frozen, hideWorldFx, reset,
     // test hooks
-    spawnCore, give: f => { f.ultReady = true; f.ultDelay = 30; }, fire, state: () => ({ core, U }), KINDS
+    spawnCore, give: f => { f.ultReady = true; f.ultDelay = 30; }, fire, state: () => ({ core, U }), KINDS, smash: f => { if (core) breakCore(f); }
   };
 })();
