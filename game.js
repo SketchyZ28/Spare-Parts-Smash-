@@ -300,8 +300,26 @@ function applyFloorHazards(f) {
 
   if (window.Game.Flight && window.Game.Flight.preparing) return;   // traps power down while the squad grabs jetpacks
   if (f.magnetImmune > 0) f.magnetImmune--;
+  // CPUs (teammates + enemies) "mash" their way off a magnet too - about a second - instead of being stuck on it forever
+  const human = f.isSquad && !f.isCpu;
+  if (!human && f.magnetLock > 0) {
+    f.magnetLock -= 1 + (Math.random() < 0.18 ? 14 : 0);
+    if (f.magnetLock <= 0) {
+      f.magnetImmune = 90; f.magnetLock = 0;
+      const tr = f.magnetTrap, ang = tr ? Math.atan2(f.y - tr.y, f.x - tr.x || 0.01) : 0;
+      if (tr) { f.x = tr.x + Math.cos(ang) * 34; f.y = Math.max(250, Math.min(490, tr.y + Math.sin(ang) * 34)); }
+      if (f.legId !== 'ripped') f.vz = Math.max(f.vz || 0, 7);
+      addPopup(f.x, f.y - 95, 'BROKE FREE!', '#76ff03');
+    }
+  }
   for (const tr of floorTraps) {
     const dist = Math.hypot(f.x - tr.x, f.y - tr.y);
+    // CPUs steer around magnets they're walking past (a sideways nudge before the pull zone)
+    if (!human && tr.kind === 'magnet' && dist >= 56 && dist < 110 && !(f.magnetLock > 0) && (f.z || 0) < 4) {
+      const side = f.y < tr.y ? -1 : 1, k = (110 - dist) / 54;
+      f.y = Math.max(250, Math.min(490, f.y + side * 1.8 * k));
+      if (Math.abs(f.y - tr.y) < 30) f.x += Math.sign(f.x - tr.x || 1) * 0.6 * k;
+    }
     if (tr.kind === 'magnet' && dist < 56 && !(f.magnetImmune > 0)) {   // just broke free: a moment to walk off before it grabs again
       f.x += (tr.x - f.x) * 0.08; f.y += (tr.y - f.y) * 0.08;
       if (dist < 22 && f.magnetLock <= 0) {
