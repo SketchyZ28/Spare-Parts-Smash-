@@ -12,7 +12,7 @@ window.Game = window.Game || {};
 window.Game.LevelSelect = (function () {
   const KEY = 'sparePartsSmash_unlocks_v1';
   const COUNT = () => (window.Game.STAGE_ORDER ? window.Game.STAGE_ORDER.length : 9);
-  let save = { max: 1, beat: 0, race: false, chase: false };
+  let save = { max: 1, beat: 0, race: false, chase: false, trial: false };
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.max) save = { ...save, ...d }; } catch (e) {}
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} label(); };
 
@@ -31,7 +31,9 @@ window.Game.LevelSelect = (function () {
     store();
     return save.max > before;
   }
-  function unlockAll() { save = { max: COUNT(), beat: save.beat, race: true, chase: true }; store(); }
+  function unlockAll() { save = { max: COUNT(), beat: save.beat, race: true, chase: true, trial: true }; store(); }
+  // MOON TRIALS opens once the Colossus (boss of the chase level) is beaten - beating the game covers that too
+  const trialOpen = () => save.trial || (chaseWave() > 0 && save.beat >= chaseWave());
 
   // beating a level = the game heading off to the next one
   const F = window.Game.Flight;
@@ -85,6 +87,15 @@ window.Game.LevelSelect = (function () {
     window.Game.Trail.startChase();
   }
 
+  function beginTrial() {
+    if (!window.Game.Trail || !window.Game.Trail.startTrial) return;
+    hide();
+    const ov = document.getElementById('hangarOverlay'); if (ov) ov.style.display = 'none';
+    window.Game.deploySquad(false);
+    enemies = []; projectiles = [];
+    window.Game.Trail.startTrial();
+  }
+
   // ---------------- the menu ----------------
   const css = document.createElement('style');
   css.textContent = `
@@ -121,6 +132,9 @@ window.Game.LevelSelect = (function () {
     if (rw) tiles += save.race
       ? `<button class="tile open race" data-race="1"><div class="n" style="color:#ff9100">BONUS RACE</div><div class="nm">🏍 COASTAL TRAIL</div></button>`
       : `<button class="tile locked" data-locked="1"><div class="n">BONUS RACE</div><div class="nm">🔒 ???</div></button>`;
+    if (window.Game.Trail && window.Game.Trail.startTrial) tiles += trialOpen()
+      ? `<button class="tile open race" data-trial="1" style="border-color:#b388ff"><div class="n" style="color:#b388ff">BONUS TRACK</div><div class="nm">🌙 MOON TRIALS</div></button>`
+      : `<button class="tile locked" data-locked="1"><div class="n">BONUS TRACK</div><div class="nm">🔒 BEAT THE COLOSSUS</div></button>`;
     if (chaseWave()) tiles += save.chase
       ? `<button class="tile open race" data-chase="1"><div class="n" style="color:#ff4081">BOSS CHASE</div><div class="nm">🏍 COLOSSUS OVERLORD</div></button>`
       : `<button class="tile locked" data-locked="1"><div class="n">BOSS CHASE</div><div class="nm">🔒 ???</div></button>`;
@@ -140,6 +154,7 @@ window.Game.LevelSelect = (function () {
     if (t.dataset.lvl) begin(+t.dataset.lvl);
     else if (t.dataset.race) beginRace();
     else if (t.dataset.chase) beginChase();
+    else if (t.dataset.trial) beginTrial();
     else if (t.dataset.cont) begin(save.max);
     else if (t.dataset.close) hide();
     else if (t.dataset.locked && window.Game.Sound && window.Game.Sound.melee) window.Game.Sound.melee();

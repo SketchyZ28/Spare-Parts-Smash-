@@ -37,6 +37,25 @@ window.Game.Trail = (function () {
     const cp = () => M.checkpoints.push({ x: x - 40, y });
     const stepDown = (h, t) => { push(x + 2, y + h, t); x += 2; y += h; };   // a little ledge to drop off (the suspension soaks it up)
 
+    if (kind === 'trial') {
+      // MOON TRIALS (bonus, unlocked by beating the Colossus): the Throttle Bots MOON BASE layout.
+      // Extra-low gravity: long kickers into crater bowls, a rolling crater field and one giant moon jump.
+      M.grav = 0.4;
+      surf[0] = 'road';
+      flat(480, 'road'); flat(400, 'moon');
+      ramp(170, -70, 'moon'); slope(900, 300, 'moon'); flat(200, 'moon');           // the first float, down into a crater
+      slope(600, -230, 'moon'); ramp(150, -60, 'moon'); slope(1000, 330, 'moon'); flat(200, 'moon');   // climb out and kick off the rim
+      cp();
+      hills(1200, 40, 3, 'moon'); flat(120, 'moon'); bumps(360); flat(200, 'moon');   // the crater field
+      ramp(190, -95, 'moon'); slope(1200, 380, 'moon'); flat(300, 'moon');           // the giant moon jump: room for doubles
+      cp();
+      slope(500, -180, 'moon'); flat(100, 'moon'); ramp(140, -50, 'moon'); slope(700, 230, 'moon'); flat(200, 'moon');
+      cp();
+      hills(700, 26, 2, 'moon'); ramp(160, -70, 'moon'); slope(800, 280, 'moon');
+      M.finish = x; flat(900, 'moon');
+      M.end = x;
+      return { pts, surf, M, extra };
+    }
     if (kind === 'moon') {
       // ICE MOON BASE boss chase: low gravity, ice crevasses, a canyon in the middle, a crater wall at the end.
       // Reworked for the suspension bike: every crevasse lands on a long downslope, smooth rollers, slick ice sheets.
@@ -148,8 +167,8 @@ window.Game.Trail = (function () {
   // ---------------- shared state ----------------
   const W = 960, H = 520; const SC = 0.86;
   const cam = { x: 0, y: -200 };
-  const TRACKS = { coastal: buildTrack('coastal'), moon: buildTrack('moon') };
-  const WORLDS = { coastal: createSim(TRACKS.coastal), moon: createSim(TRACKS.moon) };
+  const TRACKS = { coastal: buildTrack('coastal'), moon: buildTrack('moon'), trial: buildTrack('trial') };
+  const WORLDS = { coastal: createSim(TRACKS.coastal), moon: createSim(TRACKS.moon), trial: createSim(TRACKS.trial) };
   let kind = 'coastal', track = TRACKS.coastal, M = track.M, world = WORLDS.coastal;
   function useTrack(k) { kind = k; track = TRACKS[k]; M = track.M; world = WORLDS[k]; buildTerrainPath(); }
   let parts = [], popups = [];
@@ -882,6 +901,17 @@ window.Game.Trail = (function () {
       ctx.fillStyle = mn.t < 25 || Math.floor(t / 8) % 2 ? '#ff1744' : '#4a0010'; ctx.beginPath(); ctx.arc(mn.x, mn.y - 16, 3.5, 0, 7); ctx.fill();
     }
   }
+  function drawTrialGates(t) {
+    [[M.start + 60, 'START', '#76ff03'], [M.finish, 'FINISH', '#ffd740']].forEach(([gx, label, col]) => {
+      const gy = world.groundY(gx); if (!isFinite(gy)) return;
+      ctx.fillStyle = '#37474f'; ctx.fillRect(gx - 70, gy - 150, 10, 150); ctx.fillRect(gx + 60, gy - 150, 10, 150);
+      ctx.fillStyle = 'rgba(10,8,24,0.9)'; ctx.fillRect(gx - 74, gy - 182, 148, 36);
+      ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(gx - 74, gy - 182, 148, 36);
+      ctx.fillStyle = Math.floor(t / 20) % 2 && label === 'FINISH' ? '#ffffff' : col;
+      ctx.font = 'bold 22px monospace'; ctx.textAlign = 'center'; ctx.fillText(label, gx, gy - 157);
+      if (label === 'FINISH') for (let k = 0; k < 6; k++) { ctx.fillStyle = k % 2 ? '#fff' : '#111'; ctx.fillRect(gx - 60 + k * 20, gy - 146, 20, 8); }
+    });
+  }
   function drawBossWreck() {
     const B = boss; if (!B || B.phase !== 'dead') return;
     ctx.fillStyle = 'rgba(30,30,40,0.8)'; ctx.beginPath(); ctx.ellipse(B.x, B.y, 90, 16, 0, 0, 7); ctx.fill();
@@ -1035,7 +1065,7 @@ window.Game.Trail = (function () {
     return r;
   }
   function start(nw, chase) {
-    useTrack(chase ? 'moon' : 'coastal');
+    useTrack(chase === 'trial' ? 'trial' : chase ? 'moon' : 'coastal');
     M.gears.forEach(g => { g.got = null; });
     nextWave = nw; active = true; T = 0; phase = 'ride'; firstFinishT = 0; resultsT = 0; order = []; parts = []; popups = [];
     enemies = []; projectiles = []; powerups = []; barrels = []; pitGaps = []; floorTraps = []; droppedLimbs = []; incomingMissiles = [];
@@ -1051,20 +1081,41 @@ window.Game.Trail = (function () {
     const lead = riders[0] ? riders[0].sim.mid() : { x: M.start, y: 0 };
     cam.x = lead.x - W / SC * 0.36; cam.y = lead.y - H / SC * 0.56;
     boss = null;
+    if (chase === 'trial') {
+      pop('MOON TRIALS — BEAT THE CLOCK!', '#b388ff', 160, 1.1);
+      pop(`GOLD: ${(TRIAL_GOLD / 60).toFixed(1)}s WITH NO FAULTS  ·  LEAN TO LAND THE FLOATS`, '#80deea', 180, 0.7);
+      if (window.Game.Sound) window.Game.Sound.startMusic(5);
+      return;
+    }
     if (chase) { boss = newBoss(); cam.x = boss.x - 100; return; }
     pop('COASTAL TRAIL — RACE TO THE ARCADE GRAVEYARD!', '#ffd740', 150, 1);
     pop('LAND ON THE DOWNSLOPES · WHEELIE + BRAKE = 12 O\'CLOCK!', '#80deea', 170, 0.7);
     if (window.Game.Sound) { window.Game.Sound.startMusic(8); window.Game.Sound.overdrive && window.Game.Sound.overdrive(); }
   }
   function startChase() { start(0, true); }
+  // MOON TRIALS: a bonus time trial from LEVEL SELECT (medals: GOLD = no faults under TRIAL_GOLD, SILVER = 3 faults max under TRIAL_SILVER)
+  const TRIAL_GOLD = 1380, TRIAL_SILVER = 1860, BEST_KEY = 'sparePartsSmash_moonTrialBest_v1';
+  let trialBest = 0; try { trialBest = +localStorage.getItem(BEST_KEY) || 0; } catch (e) {}
+  const medal = r => r.dnf ? null : (r.sim.faults === 0 && r.time <= TRIAL_GOLD) ? ['GOLD', '#ffd740'] : (r.time <= TRIAL_SILVER && r.sim.faults <= 3) ? ['SILVER', '#cfd8dc'] : ['BRONZE', '#ff9e6e'];
+  function startTrial() { start(0, 'trial'); }
   const isChaseLevel = w => !!w && !!window.Game.stageForWave && window.Game.stageForWave(w) === 5;
   const BONUS = [500, 300, 200, 100];
+  let r_newBest = false;
   function finishRace() {
     phase = 'results'; resultsT = 0;
     // anyone still riding is placed by how far they got
     const rest = riders.filter(r => !r.place).sort((a, b) => b.sim.mid().x - a.sim.mid().x);
     rest.forEach(r => { r.place = order.length + 1; r.dnf = true; order.push(r); });
-    order.forEach((r, i) => { const b = r.dnf ? 50 : BONUS[i] || 50; r.bonus = b; teamScore += b; r.p.points = (r.p.points || 0) + b; });
+    order.forEach((r, i) => {
+      const md = kind === 'trial' ? medal(r) : null;
+      const b = r.dnf ? 50 : md ? ({ GOLD: 500, SILVER: 300, BRONZE: 150 }[md[0]]) : (BONUS[i] || 50);
+      r.bonus = b; teamScore += b; r.p.points = (r.p.points || 0) + b;
+    });
+    if (kind === 'trial') {
+      const best = order.filter(r => !r.dnf).reduce((a, r) => Math.min(a, r.time), Infinity);
+      r_newBest = isFinite(best) && (!trialBest || best < trialBest);
+      if (r_newBest) { trialBest = best; try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {} }
+    }
     if (window.Game.Sound) window.Game.Sound.powerup();
   }
   // results screen: A/KICK (or attack / START) = carry on, Y/JUMP = race it again. Needs a FRESH press
@@ -1088,11 +1139,19 @@ window.Game.Trail = (function () {
   }
   function retryRace() {
     order.forEach(r => { teamScore -= r.bonus || 0; r.p.points = (r.p.points || 0) - (r.bonus || 0); });   // no farming the place bonus
-    start(nextWave, false);
+    start(nextWave, kind === 'trial' ? 'trial' : false);
     pop('RETRY!', '#76ff03', 70, 1);
   }
   function end() {
     if (kind === 'moon') return endChase();
+    if (kind === 'trial') {   // bonus track: back to the hangar
+      active = false; enemies = []; projectiles = [];
+      const F = window.Game.Flight; squad.forEach(p => { if (F) F.take(p); });
+      useTrack('coastal');
+      const overlay = document.getElementById('hangarOverlay');
+      if (overlay) { overlay.style.display = 'flex'; window.Game.mode = 'hangar'; if (window.Game.Sound) window.Game.Sound.stopMusic(); }
+      return;
+    }
     active = false;
     enemies = []; projectiles = [];
     const F = window.Game.Flight;
@@ -1202,7 +1261,7 @@ window.Game.Trail = (function () {
       });
     }
     // end of the race: everyone home, or 10 s after the winner
-    if (kind === 'coastal' && phase === 'ride' && riders.length && (riders.every(r => r.place) || (firstFinishT && T - firstFinishT > 360))) finishRace();
+    if ((kind === 'coastal' || kind === 'trial') && phase === 'ride' && riders.length && (riders.every(r => r.place) || (firstFinishT && T - firstFinishT > 360))) finishRace();
     if (phase === 'results') {
       resultsT++;
       if (kind === 'moon') { if (resultsT > 330) { end(); return; } }
@@ -1236,9 +1295,10 @@ window.Game.Trail = (function () {
     cam.x += (tx - cam.x) * 0.1; cam.y += (ty - cam.y) * 0.08;
     ctx.save();
     ctx.fillStyle = '#0b0614'; ctx.fillRect(0, 0, W, H);
-    if (kind === 'moon') { drawMoonSky(t); drawMoonFar(t); drawMoonMid(t); } else { drawSky(t); drawFar(t); drawMid(t); }
+    if (kind === 'moon' || kind === 'trial') { drawMoonSky(t); drawMoonFar(t); drawMoonMid(t); } else { drawSky(t); drawFar(t); drawMid(t); }
     ctx.save(); ctx.scale(SC, SC); ctx.translate(-cam.x, -cam.y);
     if (kind === 'moon') { drawMoonTerrain(t); drawMoonLandmarks(t); drawBossWreck(); drawColossus(t); }
+    else if (kind === 'trial') { drawMoonTerrain(t); drawTrialGates(t); }
     else {
       for (const g of M.gaps) if (g.x2 > cam.x - 300 && g.x1 < cam.x + W / SC + 300) drawWaterfall(g, t);
       drawTerrain(t); drawLandmarks(t);
@@ -1310,20 +1370,21 @@ window.Game.Trail = (function () {
   }
 
   function drawResults() {
-    const k = Math.min(1, resultsT / 20), w = 560, h = 70 + order.length * 40 + (kind === 'moon' ? 0 : 44), x = W / 2 - w / 2, y = 120;
+    const k = Math.min(1, resultsT / 20), w = 560, h = 70 + order.length * (kind === 'trial' ? 48 : 40) + (kind === 'moon' ? 0 : kind === 'trial' ? 70 : 44), x = W / 2 - w / 2, y = 120;
     ctx.globalAlpha = k;
     ctx.fillStyle = 'rgba(8,4,18,0.92)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#ffd740'; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center'; ctx.font = 'italic 900 28px sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = '#14141c';
-    const title = kind === 'moon' ? 'COLOSSUS OVERLORD DESTROYED!' : 'COASTAL TRAIL RESULTS';
+    const title = kind === 'moon' ? 'COLOSSUS OVERLORD DESTROYED!' : kind === 'trial' ? 'MOON TRIALS RESULTS' : 'COASTAL TRAIL RESULTS';
     ctx.strokeText(title, W / 2, y + 40); ctx.fillStyle = '#ffd740'; ctx.fillText(title, W / 2, y + 40);
     order.forEach((r, i) => {
-      const yy = y + 80 + i * 40, c = r.p.neonColor || '#fff';
+      const yy = y + 80 + i * (kind === 'trial' ? 48 : 40), c = r.p.neonColor || '#fff';
       ctx.textAlign = 'left'; ctx.font = 'bold 20px monospace'; ctx.fillStyle = i === 0 ? '#ffd740' : c; ctx.fillText(ordinal(i + 1), x + 24, yy);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.fillText(r.p.label, x + 90, yy);
       ctx.fillStyle = '#9fb0c8'; ctx.font = 'bold 13px monospace';
       if (kind === 'moon') ctx.fillText(`${r.hits || 0} HIT${r.hits === 1 ? '' : 'S'}${r.stomps ? ` (${r.stomps} STOMP${r.stomps === 1 ? '' : 'S'})` : ''}${i === 0 && r.hits ? '  MVP!' : ''}`, x + 150, yy);
       else ctx.fillText(r.dnf ? 'STILL RIDING' : `${(r.time / 60).toFixed(2)}s`, x + 210, yy);
       ctx.fillText(`${r.sim.faults} FAULT${r.sim.faults === 1 ? '' : 'S'}${kind === 'moon' ? '' : ` · ${r.sim.flips} FLIP${r.sim.flips === 1 ? '' : 'S'}`}`, x + (kind === 'moon' ? 380 : 300), yy);
+      if (kind === 'trial') { const md = medal(r); if (md) { ctx.fillStyle = md[1]; ctx.font = 'bold 15px monospace'; ctx.fillText(`★ ${md[0]}`, x + 300, yy + 16); ctx.font = 'bold 13px monospace'; } }
       if (r.secret) { ctx.fillStyle = '#76ff03'; ctx.fillText(`SECRET! ⚙${r.gears || 0}`, x + 300, yy + 15); }
       ctx.textAlign = 'right'; ctx.fillStyle = '#76ff03'; ctx.fillText(`+${r.bonus}`, x + w - 20, yy);
     });
@@ -1331,7 +1392,8 @@ window.Game.Trail = (function () {
       const yy = y + h - 18, blink = resultsT > 40 && Math.floor(resultsT / 25) % 2 === 0;
       ctx.textAlign = 'center'; ctx.font = 'bold 15px monospace';
       ctx.fillStyle = blink ? '#ffffff' : '#ffd740';
-      ctx.fillText('A / KICK = CONTINUE     ·     Y / JUMP = RETRY RACE', W / 2, yy);
+      ctx.fillText(kind === 'trial' ? 'A / KICK = BACK TO HANGAR     ·     Y / JUMP = RETRY' : 'A / KICK = CONTINUE     ·     Y / JUMP = RETRY RACE', W / 2, yy);
+      if (kind === 'trial' && trialBest) { ctx.fillStyle = r_newBest ? '#76ff03' : '#b388ff'; ctx.font = 'bold 13px monospace'; ctx.fillText(`${r_newBest ? 'NEW BEST! ' : 'BEST: '}${(trialBest / 60).toFixed(2)}s`, W / 2, y + h - 44); }
       ctx.fillStyle = '#6f7a8a'; ctx.font = 'bold 11px monospace';
       ctx.fillText(`continuing in ${Math.max(0, Math.ceil((AUTO_GO - resultsT) / 60))}s`, W / 2, yy + 14);
     }
@@ -1345,5 +1407,5 @@ window.Game.Trail = (function () {
     if (active) draw(T);
   }
 
-  return { startChase, isChaseLevel, get boss() { return boss; }, _test: { track, TRACKS, WORLDS, createSim, cpuInput, world, useTrack: k => useTrack(k) }, isTrip, start, frame, get active() { return active; }, get riders() { return riders; }, finishNow: () => { riders.forEach(r => { if (!r.place) { r.place = order.length + 1; r.time = T; order.push(r); } }); finishRace(); } };
+  return { startChase, startTrial, isChaseLevel, get boss() { return boss; }, _test: { track, TRACKS, WORLDS, createSim, cpuInput, world, useTrack: k => useTrack(k) }, isTrip, start, frame, get active() { return active; }, get riders() { return riders; }, finishNow: () => { riders.forEach(r => { if (!r.place) { r.place = order.length + 1; r.time = T; order.push(r); } }); finishRace(); } };
 })();
