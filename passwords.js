@@ -91,6 +91,12 @@ window.Game.Passwords = (function () {
 
   function submit() {
     const code = idx.map(i => CHARS[i]).join(''), lvl = levelFor(code);
+    if (code === 'ALL' && window.Game.LevelSelect) {   // cheat: unlock every level + the race in LEVEL SELECT
+      window.Game.LevelSelect.unlockAll();
+      say('EVERYTHING UNLOCKED! SEE LEVEL SELECT', '#76ff03'); beep(true);
+      setTimeout(() => { hide(); window.Game.LevelSelect.show(); }, 900);
+      return;
+    }
     if (!lvl) {
       say('WRONG CODE!', '#ff5252');
       box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
@@ -101,6 +107,7 @@ window.Game.Passwords = (function () {
   }
 
   function startAt(lvl) {
+    if (window.Game.LevelSelect) window.Game.LevelSelect.unlock(lvl);   // a password unlocks that level in LEVEL SELECT too
     const ov = document.getElementById('hangarOverlay'); if (ov) ov.style.display = 'none';
     window.Game.deploySquad(false);
     if (lvl > 1) { wave = lvl; setupLevel(wave); }

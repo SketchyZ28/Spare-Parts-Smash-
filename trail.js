@@ -1052,6 +1052,30 @@ window.Game.Trail = (function () {
     order.forEach((r, i) => { const b = r.dnf ? 50 : BONUS[i] || 50; r.bonus = b; teamScore += b; r.p.points = (r.p.points || 0) + b; });
     if (window.Game.Sound) window.Game.Sound.powerup();
   }
+  // results screen: A/KICK (or attack / START) = carry on, Y/JUMP = race it again. Needs a FRESH press
+  // (you're probably still holding the gas when you cross the line). Moves on by itself after a while.
+  const AUTO_GO = 720;
+  function resultsChoice() {
+    const In = window.Game.Input;
+    const humans = riders.filter(r => !r.p.isCpu && In && In.state);
+    if (!humans.length) return resultsT > 200 ? 'go' : null;
+    let out = null;
+    humans.forEach(r => {
+      const h = (In.state(r.p.slot) || {}).held || {}, prev = r._held || {};
+      const fresh = k => h[k] && !prev[k];
+      if (resultsT > 40 && !out) {
+        if (fresh('jump')) out = 'retry';
+        else if (fresh('kick') || fresh('attack') || fresh('pause')) out = 'go';
+      }
+      r._held = { jump: !!h.jump, kick: !!h.kick, attack: !!h.attack, pause: !!h.pause };
+    });
+    return out;
+  }
+  function retryRace() {
+    order.forEach(r => { teamScore -= r.bonus || 0; r.p.points = (r.p.points || 0) - (r.bonus || 0); });   // no farming the place bonus
+    start(nextWave, false);
+    pop('RETRY!', '#76ff03', 70, 1);
+  }
   function end() {
     if (kind === 'moon') return endChase();
     active = false;
@@ -1163,8 +1187,16 @@ window.Game.Trail = (function () {
       });
     }
     // end of the race: everyone home, or 10 s after the winner
-    if (kind === 'coastal' && phase === 'ride' && riders.length && (riders.every(r => r.place) || (firstFinishT && T - firstFinishT > 600))) finishRace();
-    if (phase === 'results' && ++resultsT > 330) { end(); return; }
+    if (kind === 'coastal' && phase === 'ride' && riders.length && (riders.every(r => r.place) || (firstFinishT && T - firstFinishT > 360))) finishRace();
+    if (phase === 'results') {
+      resultsT++;
+      if (kind === 'moon') { if (resultsT > 330) { end(); return; } }
+      else {
+        const c = resultsChoice();
+        if (c === 'retry') { retryRace(); return; }
+        if (c === 'go' || resultsT > AUTO_GO) { end(); return; }
+      }
+    }
     if (riders.some(r => r.sim.inWind) && Math.random() < 0.6) parts.push({ x: cam.x + W / SC + 20, y: cam.y + Math.random() * H / SC, vx: -9 - Math.random() * 6, vy: 0.3, life: 80, max: 80, col: 'rgba(255,255,255,0.35)', sz: 0, streak: 1, g: 0 });
     for (const q of parts) { q.x += q.vx; q.y += q.vy; q.vy += q.g; q.life--; }
     parts = parts.filter(q => q.life > 0); if (parts.length > 500) parts.splice(0, parts.length - 500);
@@ -1263,7 +1295,7 @@ window.Game.Trail = (function () {
   }
 
   function drawResults() {
-    const k = Math.min(1, resultsT / 20), w = 560, h = 70 + order.length * 40, x = W / 2 - w / 2, y = 120;
+    const k = Math.min(1, resultsT / 20), w = 560, h = 70 + order.length * 40 + (kind === 'moon' ? 0 : 44), x = W / 2 - w / 2, y = 120;
     ctx.globalAlpha = k;
     ctx.fillStyle = 'rgba(8,4,18,0.92)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#ffd740'; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
     ctx.textAlign = 'center'; ctx.font = 'italic 900 28px sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = '#14141c';
@@ -1280,6 +1312,14 @@ window.Game.Trail = (function () {
       if (r.secret) { ctx.fillStyle = '#76ff03'; ctx.fillText(`SECRET! ⚙${r.gears || 0}`, x + 300, yy + 15); }
       ctx.textAlign = 'right'; ctx.fillStyle = '#76ff03'; ctx.fillText(`+${r.bonus}`, x + w - 20, yy);
     });
+    if (kind !== 'moon') {
+      const yy = y + h - 18, blink = resultsT > 40 && Math.floor(resultsT / 25) % 2 === 0;
+      ctx.textAlign = 'center'; ctx.font = 'bold 15px monospace';
+      ctx.fillStyle = blink ? '#ffffff' : '#ffd740';
+      ctx.fillText('A / KICK = CONTINUE     ·     Y / JUMP = RETRY RACE', W / 2, yy);
+      ctx.fillStyle = '#6f7a8a'; ctx.font = 'bold 11px monospace';
+      ctx.fillText(`continuing in ${Math.max(0, Math.ceil((AUTO_GO - resultsT) / 60))}s`, W / 2, yy + 14);
+    }
     ctx.globalAlpha = 1;
   }
 
