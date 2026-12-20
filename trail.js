@@ -63,6 +63,16 @@ window.Game.Trail = (function () {
       cp();
       hills(600, 24, 1.5, 'moon'); slope(300, -120, 'moon'); flat(220, 'moon'); slope(320, 140, 'moon');
       cp();
+      // LONGER CHASE: two big low-gravity long jumps over wide crevasses (land on the long downslope),
+      // with room in between to catch it and smash it before it reaches the crater wall
+      flat(260, 'moon'); ramp(240, -82, 'moon'); gap(420, 560, 92, false); slope(560, 200, 'moon'); flat(200, 'moon');
+      cp();
+      hills(560, 22, 1.2, 'moon'); flat(260, 'ice'); flat(120, 'moon'); slope(320, -120, 'moon'); flat(240, 'moon');
+      cp();
+      flat(260, 'moon'); ramp(270, -110, 'moon'); gap(450, 620, 130, false); slope(640, 240, 'moon'); flat(240, 'moon');
+      cp();
+      hills(520, 20, 1, 'moon'); slope(300, -110, 'moon'); flat(200, 'moon'); slope(320, 120, 'moon');
+      cp();
       flat(500, 'moon'); flat(240, 'ice'); flat(360, 'moon');
       M.wall = x;
       slope(260, -440, 'moon'); flat(500, 'moon');
@@ -729,7 +739,12 @@ window.Game.Trail = (function () {
         if (B.stagger > 0) B.stagger--;
         B.x += B.vx;
         if (B.x > M.wall - 180) { B.x = M.wall - 180; B.vx = 0; B.phase = 'cornered'; pop('IT\'S CORNERED! FINISH IT!', '#ff4081', 100, 1); }
-        if (--B.mineT <= 0) { B.mineT = 100 + Math.floor(Math.random() * 50); B.mines.push({ x: B.x - 70, y: bossGround(B.x - 70), t: 0 }); }
+        // mines: fewer when there are fewer riders to split them, never point-blank on someone right behind it,
+        // and none while it's reeling from a hit (that's your window to land the next one)
+        const mineGap = riders.length <= 1 ? 2.5 : riders.length === 2 ? 1.55 : 1;
+        const tooClose = riders.some(r => { const dx = B.x - r.sim.mid().x; return dx > 0 && dx < 270; });
+        if (--B.mineT <= 0 && !(B.stagger > 0) && !tooClose) { B.mineT = Math.round((100 + Math.floor(Math.random() * 50)) * mineGap); B.mines.push({ x: B.x - 70, y: bossGround(B.x - 70), t: 0 }); }
+        else if (B.mineT < 0) B.mineT = 20;
       }
       riders.forEach(r => {
         if (r.sim.crashed) return;
@@ -788,7 +803,7 @@ window.Game.Trail = (function () {
     B.mines = B.mines.filter(mn => {
       mn.t++;
       if (mn.t < 25) return true;   // arming
-      for (const r of riders) { if (r.sim.crashed) continue; const [R, F] = r.sim.p; if ([R, F].some(q => Math.abs(q.x - mn.x) < 26 && Math.abs(q.y - (mn.y - 18)) < 26)) { blast(mn.x, mn.y - 8, false); knock(r, 'mine', mn.x - 300); return false; } }
+      for (const r of riders) { if (r.sim.crashed) continue; const [R, F] = r.sim.p; if ([R, F].some(q => Math.abs(q.x - mn.x) < 26 && Math.abs(q.y - (mn.y - 18)) < 26)) { blast(mn.x, mn.y - 8, false); knock(r, 'mine', mn.x - 150); return false; } }
       return mn.t < 1500;
     });
   }

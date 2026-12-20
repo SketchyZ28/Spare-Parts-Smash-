@@ -12,7 +12,7 @@ window.Game = window.Game || {};
 window.Game.LevelSelect = (function () {
   const KEY = 'sparePartsSmash_unlocks_v1';
   const COUNT = () => (window.Game.STAGE_ORDER ? window.Game.STAGE_ORDER.length : 9);
-  let save = { max: 1, beat: 0, race: false };
+  let save = { max: 1, beat: 0, race: false, chase: false };
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.max) save = { ...save, ...d }; } catch (e) {}
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} label(); };
 
@@ -20,6 +20,7 @@ window.Game.LevelSelect = (function () {
     const i = window.Game.STAGE_ORDER ? window.Game.STAGE_ORDER[lvl - 1] : lvl - 1;
     return (typeof STAGE_NAMES !== 'undefined' && STAGE_NAMES[i]) || `LEVEL ${lvl}`;
   };
+  const chaseWave = () => { for (let w = 1; w <= COUNT(); w++) if (window.Game.Trail && window.Game.Trail.isChaseLevel && window.Game.Trail.isChaseLevel(w)) return w; return 0; };
   const raceWave = () => { for (let w = 2; w <= COUNT(); w++) if (window.Game.Trail && window.Game.Trail.isTrip(w)) return w; return 0; };
 
   function unlock(lvl) {
@@ -30,7 +31,7 @@ window.Game.LevelSelect = (function () {
     store();
     return save.max > before;
   }
-  function unlockAll() { save = { max: COUNT(), beat: save.beat, race: true }; store(); }
+  function unlockAll() { save = { max: COUNT(), beat: save.beat, race: true, chase: true }; store(); }
 
   // beating a level = the game heading off to the next one
   const F = window.Game.Flight;
@@ -44,6 +45,13 @@ window.Game.LevelSelect = (function () {
       }
       return basePrep.apply(this, arguments);
     };
+  }
+
+  // reaching the Colossus chase unlocks its tile
+  const Tr = window.Game.Trail;
+  if (Tr && Tr.startChase) {
+    const baseChase = Tr.startChase;
+    Tr.startChase = function () { if (window.Game.mode === 'arena' && !save.chase) { save.chase = true; store(); } return baseChase.apply(this, arguments); };
   }
 
   // ---------------- starting from the menu ----------------
@@ -64,6 +72,19 @@ window.Game.LevelSelect = (function () {
     window.Game.Trail.start(rw);
   }
 
+  function beginChase() {
+    const cw = chaseWave(); if (!cw) return;
+    hide();
+    const ov = document.getElementById('hangarOverlay'); if (ov) ov.style.display = 'none';
+    window.Game.deploySquad(false);
+    wave = cw; setupLevel(wave);
+    // jump to the level's boss zone, then the chase starts (beating it clears the level as normal)
+    enemies = []; projectiles = [];
+    zoneIndex = LAST_ZONE; cameraX = Math.max(0, levelWidth - canvas.width); zoneLockX = levelWidth;
+    squad.forEach((p, i) => { p.x = cameraX + 160 + (i % 2) * 70; p.y = 300 + i * 45; });
+    window.Game.Trail.startChase();
+  }
+
   // ---------------- the menu ----------------
   const css = document.createElement('style');
   css.textContent = `
@@ -71,7 +92,7 @@ window.Game.LevelSelect = (function () {
     #lsModal .box { background:linear-gradient(180deg, #120a2a, #05030d); border:3px solid #00e5ff; box-shadow:0 0 30px rgba(0,229,255,0.3); padding:16px 22px 14px; color:#fff; width:min(860px, 92vw); text-align:center; }
     #lsModal h2 { margin:0 0 4px; color:#00e5ff; letter-spacing:6px; font-size:24px; text-shadow:3px 3px 0 #ff4081; }
     #lsModal .sub { color:#9fb0c8; font-size:11px; letter-spacing:2px; margin-bottom:10px; }
-    #lsModal .grid { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin:8px 0 10px; }
+    #lsModal .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:8px 0 10px; }
     #lsModal button.tile { padding:10px 4px 8px; min-height:74px; border:2px solid #3a3f55; background:rgba(20,14,40,0.9); color:#fff; font-family:inherit; cursor:pointer; position:relative; }
     #lsModal button.tile .n { font-size:11px; color:#9fb0c8; letter-spacing:2px; }
     #lsModal button.tile .nm { font-size:13px; font-weight:bold; margin-top:4px; line-height:1.15; }
@@ -100,6 +121,9 @@ window.Game.LevelSelect = (function () {
     if (rw) tiles += save.race
       ? `<button class="tile open race" data-race="1"><div class="n" style="color:#ff9100">BONUS RACE</div><div class="nm">🏍 COASTAL TRAIL</div></button>`
       : `<button class="tile locked" data-locked="1"><div class="n">BONUS RACE</div><div class="nm">🔒 ???</div></button>`;
+    if (chaseWave()) tiles += save.chase
+      ? `<button class="tile open race" data-chase="1"><div class="n" style="color:#ff4081">BOSS CHASE</div><div class="nm">🏍 COLOSSUS OVERLORD</div></button>`
+      : `<button class="tile locked" data-locked="1"><div class="n">BOSS CHASE</div><div class="nm">🔒 ???</div></button>`;
     modal.innerHTML = `<div class="box">
       <h2>LEVEL SELECT</h2>
       <div class="sub">BEAT A LEVEL TO UNLOCK THE NEXT ONE · ${save.max} / ${n} UNLOCKED</div>
@@ -115,6 +139,7 @@ window.Game.LevelSelect = (function () {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.lvl) begin(+t.dataset.lvl);
     else if (t.dataset.race) beginRace();
+    else if (t.dataset.chase) beginChase();
     else if (t.dataset.cont) begin(save.max);
     else if (t.dataset.close) hide();
     else if (t.dataset.locked && window.Game.Sound && window.Game.Sound.melee) window.Game.Sound.melee();
