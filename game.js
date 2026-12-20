@@ -127,14 +127,15 @@ function createFighter(cfg) {
   const cat = window.Game.Catalog;
   const torso = cat.torsos.find(t => t.id === cfg.torsoId) || cat.torsos.at(0);
   const baseHp = cfg.isBoss ? (340 + wave * 90) : (cfg.isSquad ? 160 : 75 + wave * 15);
-  const maxHp = baseHp + torso.hpBonus;
+  const PS = window.Game.Settings ? window.Game.Settings.get() : null;
+  const maxHp = Math.round((baseHp + torso.hpBonus) * (cfg.isSquad && PS && window.Game.mode !== 'battle' ? (PS.playerHp || 1) : 1));
 
   return {
     isSquad: !!cfg.isSquad, isCpu: !!cfg.isCpu, isBoss: !!cfg.isBoss, isDummy: !!cfg.isDummy,
     bossName: cfg.bossName || '', slot: cfg.slot ?? -1, label: cfg.label || 'BOT', points: 0,
     x: cfg.x ?? 200, y: cfg.y ?? 340, z: 0, vx: 0, vy: 0, vz: 0,
     facing: cfg.isSquad ? 1 : -1, hp: maxHp, maxHp,
-    lives: cfg.isSquad ? 3 : 1, invulnTimer: 0,
+    lives: cfg.isSquad ? Math.max(1, Math.round((PS && PS.lives) || 3)) : 1, invulnTimer: 0,
     headId: cfg.headId || 'visor', armId: cfg.armId || 'saw',
     torsoId: cfg.torsoId || 'synth', legId: cfg.legId || 'cyber',
     neonColor: cfg.neonColor || '#00e5ff', accentColor: cfg.accentColor || '#ffd740',
@@ -1041,7 +1042,7 @@ function drawHud(time) {
     if (wantContinue) {
       teamScore = 0; scoreSavedThisRun = false; window.Game.Sound.powerup();
       squad.forEach((p, idx) => {
-        p.lives = 3; p.hp = p.maxHp; p.downed = false; p.legId = 'cyber';
+        p.lives = Math.max(1, Math.round((window.Game.Settings && window.Game.Settings.get().lives) || 3)); p.hp = p.maxHp; p.downed = false; p.legId = 'cyber';
         p.z = 160; p.vz = 0; p.x = cameraX + 140 + (idx % 2) * 70; p.invulnTimer = 180;
       });
       addPopup(cameraX + canvas.width / 2, 180, 'ARCADE CONTINUE! SQUAD DEPLOYED!', '#00e676');

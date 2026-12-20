@@ -11,10 +11,10 @@
 window.Game.Settings = (function () {
   const KEY = 'sparePartsSmash_settings_v1';
   const PRESETS = {
-    EASY:   { enemyCount: 0.6, enemyHp: 0.65, enemyDmg: 0.5, enemySpeed: 0.75, aggro: 0.55, drones: 0, pace: 0.8,  specialRate: 2.2, easySpecial: true },
-    NORMAL: { enemyCount: 1,   enemyHp: 1,    enemyDmg: 1,   enemySpeed: 1,    aggro: 1,    drones: 1, pace: 0.85,    specialRate: 1.3, easySpecial: true },
-    HARD:   { enemyCount: 1.4, enemyHp: 1.3,  enemyDmg: 1.35, enemySpeed: 1.15, aggro: 1.45, drones: 2, pace: 0.9,   specialRate: 1,   easySpecial: false },
-    CHAOS:  { enemyCount: 2.2, enemyHp: 1.15, enemyDmg: 1.25, enemySpeed: 1.35, aggro: 2.2, drones: 3, pace: 1,    specialRate: 1.6, easySpecial: false }
+    EASY:   { enemyCount: 0.6, enemyHp: 0.65, enemyDmg: 0.5, enemySpeed: 0.75, aggro: 0.55, drones: 0, pace: 0.8,  specialRate: 2.2, easySpecial: true, lives: 7, playerHp: 1.5 },
+    NORMAL: { enemyCount: 1,   enemyHp: 1,    enemyDmg: 1,   enemySpeed: 1,    aggro: 1,    drones: 1, pace: 0.85,    specialRate: 1.3, easySpecial: true, lives: 5, playerHp: 1.25 },
+    HARD:   { enemyCount: 1.4, enemyHp: 1.3,  enemyDmg: 1.35, enemySpeed: 1.15, aggro: 1.45, drones: 2, pace: 0.9,   specialRate: 1,   easySpecial: false, lives: 3, playerHp: 1 },
+    CHAOS:  { enemyCount: 2.2, enemyHp: 1.15, enemyDmg: 1.25, enemySpeed: 1.35, aggro: 2.2, drones: 3, pace: 1,    specialRate: 1.6, easySpecial: false, lives: 4, playerHp: 1.1 }
   };
   const KNOBS = [
     { k: 'enemyCount', label: 'ENEMY COUNT',     min: 0.4, max: 2.5, step: 0.1, fmt: v => '×' + v.toFixed(1) },
@@ -24,11 +24,13 @@ window.Game.Settings = (function () {
     { k: 'aggro',      label: 'ENEMY AGGRESSION',min: 0.3, max: 2.5, step: 0.05, fmt: v => Math.round(v * 100) + '%' },
     { k: 'drones',     label: 'FLYING DRONES',   min: 0,   max: 3,   step: 1,    fmt: v => ['OFF', 'A FEW', 'LOTS', 'SWARM!'][v] },
     { k: 'pace',       label: 'GAME PACE',       min: 0.6, max: 1,   step: 0.05, fmt: v => v >= 1 ? 'FULL SPEED' : Math.round(v * 100) + '% (slow-mo)' },
-    { k: 'specialRate',label: 'SPECIAL METER FILL', min: 0.5, max: 3, step: 0.1, fmt: v => '×' + v.toFixed(1) }
+    { k: 'specialRate',label: 'SPECIAL METER FILL', min: 0.5, max: 3, step: 0.1, fmt: v => '×' + v.toFixed(1) },
+    { k: 'lives',      label: 'LIVES (each player)', min: 1, max: 9, step: 1, fmt: v => v + (v === 1 ? ' LIFE' : ' LIVES') },
+    { k: 'playerHp',   label: 'PLAYER HEALTH',   min: 0.75, max: 2, step: 0.05, fmt: v => Math.round(v * 100) + '%' }
   ];
   let s = load();
   function load() {
-    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) { if (!d.paceV) { if (d.pace >= 1 && PRESETS[d.preset] && d.preset !== 'CHAOS') d.pace = PRESETS[d.preset].pace; d.paceV = 2; } return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', deadzone: 0.35, ...d }; } } catch (e) {}
+    try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.preset) { if (!d.paceV) { if (d.pace >= 1 && PRESETS[d.preset] && d.preset !== 'CHAOS') d.pace = PRESETS[d.preset].pace; d.paceV = 2; } const base = PRESETS[d.preset] || PRESETS.NORMAL; if (d.lives === undefined) d.lives = base.lives; if (d.playerHp === undefined) d.playerHp = base.playerHp; return { ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', deadzone: 0.35, ...d }; } } catch (e) {}
     return { preset: 'NORMAL', ...PRESETS.NORMAL, musicVariety: true, popText: 'TIDY', paceV: 2, deadzone: 0.35 };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
