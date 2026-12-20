@@ -77,7 +77,7 @@ window.Game.MoveList = (function () {
   function btnName(a) {
     const I = window.Game.Input; if (!I || !I.cfg) return a.toUpperCase();
     const c = I.cfg()[0], pad = (I.padName(c.pad[a]) || '').replace(/\s*\(\d+\)$/, ''), key = c.keys[a] ? I.keyLabel(c.keys[a]) : '';
-    const touch = { attack: 'ATTACK', kick: 'KICK', jump: 'JUMP', grab: 'GRAB', special: 'SPECIAL', dash: 'DASH', moonwalk: 'MOONWALK', pause: 'PAUSE' }[a];
+    const touch = { attack: 'ATTACK', kick: 'KICK', jump: 'JUMP', grab: 'GRAB', special: 'SPECIAL', dash: 'DASH', somersault: 'FLIP', overdrive: 'OVERDRIVE', moonwalk: 'MOONWALK', pause: 'PAUSE' }[a];
     return { pad, key, touch };
   }
   const ACT_COL = { attack: '#00e5ff', kick: '#76ff03', jump: '#ffd740', grab: '#ff4081', special: '#b388ff', dash: '#ff9100', crouch: '#9fb0c8', somersault: '#9fb0c8', moonwalk: '#ff4081', overdrive: '#ffd740', parts: '#9fb0c8' };

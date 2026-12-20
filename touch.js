@@ -77,7 +77,8 @@ window.Game.Touch = (function () {
     { a: 'grab',    t: 'GRAB',   c: '#ff4081', r: 'calc(100vmin * 0.02)',  b: 'calc(100vmin * 0.15)', s: 'calc(100vmin * 0.145)' },
     { a: 'kick',    t: 'KICK',   c: '#76ff03', r: 'calc(100vmin * 0.155)', b: 'calc(100vmin * 0.02)', s: 'calc(100vmin * 0.145)' },
     { a: 'special', t: 'SPECIAL',c: '#b388ff', r: 'calc(100vmin * 0.33)',  b: 'calc(100vmin * 0.37)', s: 'calc(100vmin * 0.12)' },
-    { a: 'dash',    t: 'DASH',   c: '#ff9100', r: 'calc(100vmin * 0.04)',  b: 'calc(100vmin * 0.40)', s: 'calc(100vmin * 0.11)' }
+    { a: 'dash',    t: 'DASH',   c: '#ff9100', r: 'calc(100vmin * 0.04)',  b: 'calc(100vmin * 0.40)', s: 'calc(100vmin * 0.11)' },
+    { a: 'somersault', t: 'FLIP', c: '#e0e0e0', r: 'calc(100vmin * 0.19)', b: 'calc(100vmin * 0.47)', s: 'calc(100vmin * 0.11)' }
   ];
   ui.innerHTML = `
     <div id="tStickZone"></div><div class="ring" id="tRing"></div><div class="knob" id="tKnob"></div>
@@ -85,6 +86,7 @@ window.Game.Touch = (function () {
     ${BTN.map(b => `<div class="tb" data-a="${b.a}" style="color:${b.c}; right:${b.r}; bottom:${b.b}; width:${b.s}; height:${b.s}; font-size:calc(${b.s} * 0.17);">${b.t}</div>`).join('')}
     <div class="tb small" data-a="pause" style="color:#fff; right:10px; top:10px;">❚❚ PAUSE</div>
     <div class="tb small" data-a="moonwalk" style="color:#ff4081; right:118px; top:10px;">🕺 MOONWALK</div>
+    <div class="tb small" data-a="overdrive" style="color:#ffd740; right:262px; top:10px;">⚡ OVERDRIVE</div>
     <div class="tb small" id="tMode" style="color:#00e5ff; left:calc(50% - 150px); bottom:8px;"></div>
     <div class="tb small" id="tLevel" style="color:#9fb0c8; left:calc(50% - 10px); bottom:8px;">RE-CENTRE</div>
     <div id="tFlash"></div>`;
@@ -145,7 +147,7 @@ window.Game.Touch = (function () {
       else if (opts.mode === 'tilt' && tilt.ok) { mx = tilt.lr; my = tilt.fb; }
       if (Math.abs(mx) > 0.05 || Math.abs(my) > 0.05) { st.mx = mx; st.my = my; st.smx = mx; st.smy = my; }
       st.hasPad = true;                                         // analog movement: walk / jog / run by how far you tilt
-      ['attack', 'kick', 'grab', 'jump', 'special', 'dash', 'moonwalk', 'pause'].forEach(a => {
+      ['attack', 'kick', 'grab', 'jump', 'special', 'dash', 'somersault', 'overdrive', 'moonwalk', 'pause'].forEach(a => {
         const h = !!held[a];
         if (h) st.held[a] = true;
         if (h && !prev[a]) st[a] = true;
@@ -162,7 +164,7 @@ window.Game.Touch = (function () {
     if (ride === lastRide) return; lastRide = ride;
     const set = (a, t) => { const el = ui.querySelector(`.tb[data-a="${a}"]`); if (el) el.textContent = t; };
     set('kick', ride ? 'GAS' : 'KICK'); set('grab', ride ? 'BRAKE' : 'GRAB'); set('jump', ride ? 'CHECK-POINT' : 'JUMP');
-    ['attack', 'special', 'dash'].forEach(a => { const el = ui.querySelector(`.tb[data-a="${a}"]`); if (el) el.style.opacity = ride ? 0.25 : 1; });
+    ['attack', 'special', 'dash', 'somersault'].forEach(a => { const el = ui.querySelector(`.tb[data-a="${a}"]`); if (el) el.style.opacity = ride ? 0.25 : 1; });
   }
 
   // show only while playing on a touch screen
