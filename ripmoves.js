@@ -138,8 +138,9 @@
         if (t % 9 === 0) { addSparks(v.x - s * 14, v.y - 52, '#ffd740', 3); window.Game.Sound.hit && window.Game.Sound.hit(); }
       } else if (t === 78) {              // POP
         a._pose = 'pull';
-        const had = v.armId;
-        basePop(v, -s, false);
+        const had = v.armId, legs = v.legId;
+        v.legId = 'ripped';            // it's an ARM rip: make the limb pop pick the arm, never the legs
+        try { basePop(v, -s, false); } finally { v.legId = legs; }
         if (v.armId !== had) addPopup(v.x, v.y - 120, 'ARM RIPPED!', '#ff4081');
         damageFighter(v, 20, s * 14, '#ff4081', a);
         v.knockdownTimer = Math.max(v.knockdownTimer || 0, 40); v.noGrabT = NO_GRAB;
