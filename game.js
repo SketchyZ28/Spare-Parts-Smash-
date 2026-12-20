@@ -522,16 +522,12 @@ function updateSquad() {
       p.crouching = !!inp.crouch && p.z === 0 && !p.carrying && !p.carryingItem && !isLegless;
 
       const dirNow = ix > 0.4 ? 1 : (ix < -0.4 ? -1 : 0);
-      // moonwalk: TRIPLE-tap a direction (a double tap was too easy to hit by accident)
-      if (dirNow !== 0 && p.lastDir === 0) {
-        p.tapCount = p.tapDir === dirNow && (p.tapTimer || 0) > 0 ? (p.tapCount || 1) + 1 : 1;
-        if (p.tapCount >= 3) {
-          p.moonwalk = !p.moonwalk; p.tapCount = 0;
-          addPopup(p.x, p.y - 95, p.moonwalk ? 'MOONWALK!' : 'NORMAL WALK', '#ff4081');
-        }
-        p.tapDir = dirNow; p.tapTimer = 18;
+      // moonwalk: its own button now (BACK / SELECT on a pad, R or \ on keys, the small button on touch screens) -
+      // tapping a direction three times kept switching it on by accident
+      if (inp.moonwalk) {
+        p.moonwalk = !p.moonwalk;
+        addPopup(p.x, p.y - 95, p.moonwalk ? 'MOONWALK!' : 'NORMAL WALK', '#ff4081');
       }
-      if ((p.tapTimer || 0) > 0) p.tapTimer--;
       p.lastDir = dirNow;
 
       if (inp.jump) {

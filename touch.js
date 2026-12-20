@@ -84,6 +84,7 @@ window.Game.Touch = (function () {
     <div id="tTiltDot"><i></i></div>
     ${BTN.map(b => `<div class="tb" data-a="${b.a}" style="color:${b.c}; right:${b.r}; bottom:${b.b}; width:${b.s}; height:${b.s}; font-size:calc(${b.s} * 0.17);">${b.t}</div>`).join('')}
     <div class="tb small" data-a="pause" style="color:#fff; right:10px; top:10px;">❚❚ PAUSE</div>
+    <div class="tb small" data-a="moonwalk" style="color:#ff4081; right:118px; top:10px;">🕺 MOONWALK</div>
     <div class="tb small" id="tMode" style="color:#00e5ff; left:calc(50% - 150px); bottom:8px;"></div>
     <div class="tb small" id="tLevel" style="color:#9fb0c8; left:calc(50% - 10px); bottom:8px;">RE-CENTRE</div>
     <div id="tFlash"></div>`;
@@ -144,7 +145,7 @@ window.Game.Touch = (function () {
       else if (opts.mode === 'tilt' && tilt.ok) { mx = tilt.lr; my = tilt.fb; }
       if (Math.abs(mx) > 0.05 || Math.abs(my) > 0.05) { st.mx = mx; st.my = my; st.smx = mx; st.smy = my; }
       st.hasPad = true;                                         // analog movement: walk / jog / run by how far you tilt
-      ['attack', 'kick', 'grab', 'jump', 'special', 'dash', 'pause'].forEach(a => {
+      ['attack', 'kick', 'grab', 'jump', 'special', 'dash', 'moonwalk', 'pause'].forEach(a => {
         const h = !!held[a];
         if (h) st.held[a] = true;
         if (h && !prev[a]) st[a] = true;
