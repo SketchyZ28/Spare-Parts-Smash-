@@ -41,6 +41,10 @@ function skyfx(n, h, glow) {
   window.SPS_SKY = { n, frac: h / canvas.height, glow, at: performance.now() };
   return true;
 }
+// which shader sky goes with each stage (used by the jetpack flights there): [sky, horizon glow]
+const SPS_STAGE_SKIES = [['synth', null], ['sunset', null], ['moon', [0.22, 0.06, 0.4]], ['synth', null], ['moon', [0.08, 0.32, 0.1]],
+  ['moon', [0.03, 0.25, 0.3]], ['sunset', null], ['moon', [0.35, 0.05, 0.3]], ['city', null]];
+function skyfxStage(idx, h) { const k = SPS_STAGE_SKIES[idx] || SPS_STAGE_SKIES[0]; return skyfx(k[0], h, k[1]); }
 function drawArenaBg(time = 0) {
   const stage = window.Game.mode === 'practice' ? 2 : (wave - 1) % 3;
 

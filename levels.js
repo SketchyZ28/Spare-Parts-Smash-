@@ -148,7 +148,11 @@ window.Game.Levels = (function () {
         if (!grounded || Math.abs(dx) > 30) { f._ivx = dx; f._ivy = dy; return; }
         f._ivx = (f._ivx || 0) + (dx - (f._ivx || 0)) * 0.09;
         f._ivy = (f._ivy || 0) + (dy - (f._ivy || 0)) * 0.09;
-        f.x = p.x + f._ivx; f.y = Math.max(245, Math.min(495, p.y + f._ivy));
+        const nx = p.x + f._ivx, cx = Math.max(cameraX + 35, Math.min(zoneLockX - 35, nx));
+        if (cx !== nx) f._ivx = 0;                                  // slid into the edge: stop, don't bounce on it forever
+        const ny = p.y + f._ivy, cy = Math.max(245, Math.min(495, ny));
+        if (cy !== ny) f._ivy = 0;
+        f.x = cx; f.y = cy;
         if (Math.abs(f._ivx) > 2.5 && Math.random() < 0.15) addSparks(f.x, f.y, '#e1f5fe', 1);
       });
     }

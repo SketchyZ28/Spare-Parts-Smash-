@@ -272,10 +272,12 @@ window.Game.Journey = (function () {
     const pal = F.PALETTES[stageOf(fl().nextWave)] || F.PALETTES[0];
     const g = ctx.createLinearGradient(0, 0, 0, 520);
     g.addColorStop(0, pal[0]); g.addColorStop(0.55, pal[1]); g.addColorStop(1, pal[2]);
+    if (!skyfxStage(stageOf(fl().nextWave), 520)) {   // shader sky behind when it's on (already a deep starry night up high)
     ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 520);
     if (R.def.space) { const k = clamp01((a - 450) / 900); ctx.fillStyle = `rgba(2,1,10,${k * 0.92})`; ctx.fillRect(0, 0, canvas.width, 520); }
     drawTwinklingStars(t, 0.05);
     if (R.def.space && a > 600) { ctx.globalAlpha = clamp01((a - 600) / 600); drawTwinklingStars(t * 1.3, 0.02, '#a8f0ff'); ctx.globalAlpha = 1; }
+    }
     // aurora ribbons
     if (R.def.aurora) {
       for (let k = 0; k < 3; k++) {

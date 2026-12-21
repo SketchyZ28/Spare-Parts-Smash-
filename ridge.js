@@ -84,17 +84,24 @@ window.Game.Ridge = (function () {
       if (grip < 1 && Math.abs(dx) < 30) {
         f._ivx = (f._ivx ?? dx) + (dx - (f._ivx ?? dx)) * grip;
         f._ivy = (f._ivy ?? dy) + (dy - (f._ivy ?? dy)) * grip;
-        f.x = p.x + f._ivx; f.y = Math.max(245, Math.min(495, p.y + f._ivy));
+        const nx = p.x + f._ivx, cx = Math.max(cameraX + 35, Math.min(zoneLockX - 35, nx));
+        if (cx !== nx) f._ivx = 0;
+        const ny = p.y + f._ivy, cy = Math.max(245, Math.min(495, ny));
+        if (cy !== ny) f._ivy = 0;
+        f.x = cx; f.y = cy;
         if (oil && !f._oilMsg && f.isSquad && Math.hypot(f._ivx, f._ivy) > 2) { f._oilMsg = 1; addPopup(f.x, f.y - 110, 'OIL SLICK!', '#b388ff'); }
       } else if (stage !== 5) { f._ivx = dx; f._ivy = dy; }
       // skid: really sliding, but not steering with it
       const sx = stage === 5 && grip === 1 ? (f._ivx || 0) : (grip < 1 ? f._ivx : 0), sy = stage === 5 && grip === 1 ? (f._ivy || 0) : (grip < 1 ? f._ivy : 0);
       const slide = Math.hypot(sx, sy), want = Math.hypot(f.vx || 0, f.vy || 0);
       const slippery = grip < 1 || (stage === 5 && g && f.legId !== 'iceSkates' && f.legId !== 'rollerSkates');
-      if (slippery && g && slide > 1.5 && (want < 0.5 || (f.vx || 0) * sx < 0)) {
+      // how far it REALLY moved since last frame (a robot pinned on a wall isn't sliding, whatever its momentum says)
+      const moved = f._lx === undefined ? 0 : Math.hypot(f.x - f._lx, f.y - f._ly); f._lx = f.x; f._ly = f.y;
+      if (slippery && g && slide > 1.5 && moved > 0.8 && (want < 0.5 || (f.vx || 0) * sx < 0)) {
         f._skidT = 6;
+        if ((f._skidRun = (f._skidRun || 0) + 1) > 240) { f._ivx = 0; f._ivy = 0; f._skidRun = 0; }   // safety: never skid for more than ~4 s straight
         if (Math.random() < 0.45) addSparks(f.x - Math.sign(sx || 1) * 10, f.y - 2, oil ? '#4a3a5c' : '#e1f5fe', 1);
-      } else if (f._skidT > 0) f._skidT--;
+      } else { if (f._skidT > 0) f._skidT--; f._skidRun = 0; }
     });
 
     // ---- oil fires ----

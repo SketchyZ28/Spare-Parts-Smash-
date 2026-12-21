@@ -429,13 +429,15 @@ window.Game.Flight = (function () {
     const pal = PALETTES[stageOf(fl.nextWave)] || PALETTES[0];
     const g = ctx.createLinearGradient(0, 0, 0, 520);
     g.addColorStop(0, pal[0]); g.addColorStop(0.55, pal[1]); g.addColorStop(1, pal[2]);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 520);
-    drawTwinklingStars(t, 0.05);
-    // big sun / planet
+    const fx = skyfxStage(stageOf(fl.nextWave), 520);
+    if (!fx) { ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 520); drawTwinklingStars(t, 0.05); }
+    // big sun / planet (the shader sunset already has its own sun)
+    if (!(fx && window.SPS_SKY.n === 'sunset')) {
     const px = 760 - ((cameraX - fl.startX) * 0.03) % 300;
     const sg = ctx.createRadialGradient(px, 120, 10, px, 120, 90);
     sg.addColorStop(0, '#fff8e1'); sg.addColorStop(0.5, pal[2]); sg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(px, 120, 90, 0, Math.PI * 2); ctx.fill();
+    }
     // floating islands
     const r = window.Game.Scenery.seeded(21);
     for (let k = 0; k < 6; k++) {
