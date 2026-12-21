@@ -189,7 +189,9 @@ window.Game.Ridge = (function () {
     const flash = bolt > 0 ? bolt / 14 : 0;
     const sky = ctx.createLinearGradient(0, 0, 0, HZ);
     sky.addColorStop(0, flash ? '#4a5568' : '#151b26'); sky.addColorStop(1, flash ? '#c5d3e3' : '#6b7d92');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HZ);
+    // shader sky: heavy storm clouds rolling over; the lightning still lights the whole sky
+    if (skyfx('city', HZ, null)) { ctx.fillStyle = `rgba(20, 26, 36, 0.35)`; ctx.fillRect(0, 0, canvas.width, HZ); if (flash) { ctx.fillStyle = `rgba(215, 228, 245, ${flash * 0.7})`; ctx.fillRect(0, 0, canvas.width, HZ); } }
+    else { ctx.fillStyle = sky; ctx.fillRect(0, 0, canvas.width, HZ); }
     // jagged near peaks
     for (let layer = 0; layer < 2; layer++) {
       if (layer === 1) {

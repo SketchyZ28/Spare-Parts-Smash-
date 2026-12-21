@@ -179,7 +179,8 @@ window.Game.Journey = (function () {
     // storm sky, lighter as you get lower
     const g = ctx.createLinearGradient(0, 0, 0, 260);
     g.addColorStop(0, '#141b26'); g.addColorStop(1, `rgb(${120 + pr * 40},${140 + pr * 30},${165 + pr * 20})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 260);
+    // shader sky: the storm has cleared into a crisp blue mountain sky with thin clouds
+    if (!skyfx('snow', 260, null)) { ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, 260); }
     // far peaks rise as you drop down the mountain
     const rise = (1 - a / 1500) * 90;
     for (let layer = 0; layer < 2; layer++) {
